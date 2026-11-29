@@ -2244,7 +2244,7 @@ export class BiliWatchWorld implements World {
       if (this.store.hasEngagement('like_video', aid)) {
         return { text: `这条视频（${bvid ?? `av${aid}`}）之前已经点过赞了，不重复点。` };
       }
-      const r = await likeVideo(this.client, aid, callCtx.signal);
+      const r = await likeVideo(this.client, aid, callCtx.signal, bvid);
       this.store.recordEngagement({
         kind: 'like_video',
         targetKey: aid,
@@ -2270,7 +2270,11 @@ export class BiliWatchWorld implements World {
         return { text: `这条视频（${bvid ?? `av${aid}`}）之前已经收藏过了。` };
       }
       const mediaId = args.mediaId ? String(args.mediaId).trim() : undefined;
-      const r = await favVideo(this.client, aid, { ...(mediaId ? { mediaId } : {}), signal: callCtx.signal });
+      const r = await favVideo(this.client, aid, {
+        ...(mediaId ? { mediaId } : {}),
+        ...(bvid ? { bvid } : {}),
+        signal: callCtx.signal,
+      });
       this.store.recordEngagement({
         kind: 'fav_video',
         targetKey: aid,
@@ -2294,7 +2298,11 @@ export class BiliWatchWorld implements World {
         return { text: `这条视频（${bvid ?? `av${aid}`}）已经投过币了，不重复扣币。` };
       }
       const withLike = args.withLike !== false && cfg.allowLike;
-      const r = await coinVideo(this.client, aid, { withLike, signal: callCtx.signal });
+      const r = await coinVideo(this.client, aid, {
+        withLike,
+        ...(bvid ? { bvid } : {}),
+        signal: callCtx.signal,
+      });
       this.store.recordEngagement({
         kind: 'coin_video',
         targetKey: aid,

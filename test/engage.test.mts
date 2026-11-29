@@ -19,22 +19,31 @@ test('mergeConfig 默认关闭轻互动与投币，并逐键补齐嵌套默认�
   assert.equal(merged.engage.maxDailyCoins, 2);
 });
 
-test('engage 写接口校验登录、携带 csrf、支持自动默认收藏夹与幂等码', async () => {
-  const calls: Array<{ url: string; body: string }> = [];
+test('engage 写接口校验登录、携带 csrf、精确视频页 Referer 与正确 Origin', async () => {
+  const calls: Array<{ url: string; body: string; headers: Record<string, string> }> = [];
   const client = new BiliClient({
-    cookie: () => 'SESSDATA=s1;bili_jct=csrf123;DedeUserID=88888',
+    cookie: () => 'SESSDATA=s1;bili_jct=csrf123;DedeUserID=88888;buvid3=B3TEST123;buvid4=B4TEST456',
     fetcher: (async (url: string | URL, init?: RequestInit) => {
       const href = String(url);
       const body = String(init?.body ?? '');
-      calls.push({ url: href, body });
+      const headers = Object.fromEntries(
+        Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), String(v)]),
+      );
+      calls.push({ url: href, body, headers });
       if (href.includes('/x/web-interface/archive/like')) {
+        assert.equal(headers.origin, 'https://www.bilibili.com');
         if (body.includes('aid=111')) return new Response(JSON.stringify({ code: 65006, message: '已赞过' }));
         return new Response(JSON.stringify({ code: 0, data: {} }));
       }
       if (href.includes('/x/web-interface/coin/add')) {
+        assert.equal(headers.origin, 'https://www.bilibili.com');
+        assert.equal(headers.referer, 'https://www.bilibili.com/video/BV1x4Jf6tEWC/');
         assert.ok(body.includes('multiply=1'));
+        assert.ok(body.includes('cross_domain=true'));
+        assert.ok(body.includes('source=web_normal'));
         assert.ok(body.includes('csrf=csrf123'));
         if (body.includes('aid=222')) return new Response(JSON.stringify({ code: 34005, message: '超过投币上限' }));
+        if (body.includes('aid=403')) return new Response(JSON.stringify({ code: -403, message: '账号异常' }));
         return new Response(JSON.stringify({ code: 0, data: { like: true } }));
       }
       if (href.includes('/x/v3/fav/folder/created/list-all')) {
@@ -46,11 +55,13 @@ test('engage 写接口校验登录、携带 csrf、支持自动默认收藏夹�
         );
       }
       if (href.includes('/x/v3/fav/resource/deal')) {
+        assert.equal(headers.origin, 'https://www.bilibili.com');
         assert.ok(body.includes('add_media_ids=99001'));
         assert.ok(body.includes('csrf=csrf123'));
         return new Response(JSON.stringify({ code: 0, data: {} }));
       }
       if (href.includes('/x/v2/reply/action')) {
+        assert.equal(headers.origin, 'https://www.bilibili.com');
         assert.ok(body.includes('rpid=777'));
         assert.ok(body.includes('action=1'));
         return new Response(JSON.stringify({ code: 0, data: {} }));
@@ -59,15 +70,16 @@ test('engage 写接口校验登录、携带 csrf、支持自动默认收藏夹�
     }) as typeof fetch,
   });
 
-  assert.deepEqual(await likeVideo(client, '100'), { already: false });
+  assert.deepEqual(await likeVideo(client, '100', undefined, 'BV1x4Jf6tEWC'), { already: false });
   assert.deepEqual(await likeVideo(client, '111'), { already: true });
-  assert.deepEqual(await coinVideo(client, '200', { withLike: true }), { already: false });
-  assert.deepEqual(await coinVideo(client, '222'), { already: true });
-  const fav = await favVideo(client, '300');
+  assert.deepEqual(await coinVideo(client, '200', { withLike: true, bvid: 'BV1x4Jf6tEWC' }), { already: false });
+  assert.deepEqual(await coinVideo(client, '222', { bvid: 'BV1x4Jf6tEWC' }), { already: true });
+  await assert.rejects(() => coinVideo(client, '403', { bvid: 'BV1x4Jf6tEWC' }), /风控拦截/);
+  const fav = await favVideo(client, '300', { bvid: 'BV1x4Jf6tEWC' });
   assert.equal(fav.mediaId, '99001');
   assert.equal(fav.folderTitle, '默认收藏夹');
   await likeComment(client, { oid: '300', type: 1, rpid: '777' });
-  assert.ok(calls.length >= 6);
+  assert.ok(calls.length >= 7);
 
   // 未登录必须拒绝
   const guest = new BiliClient({ cookie: () => '' });

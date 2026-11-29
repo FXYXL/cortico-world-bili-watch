@@ -1669,21 +1669,25 @@ function galleryBlock(ctx, query) {
         };
         if (snaps.length) {
           const bar = el("div", null, "bw-gallery-bar");
-          const bAll = el("button", `\u5168\u90E8 (${r.items.length})`, "bw-chip is-on");
-          const bSnap = el("button", `\u53EA\u770B\u540D\u573A\u9762 (${snaps.length})`, "bw-chip");
+          const seg = el("div", null, "bw-filters");
+          const bAll = el("button", `\u5168\u90E8 (${r.items.length})`);
+          const bSnap = el("button", `\u53EA\u770B\u540D\u573A\u9762 (${snaps.length})`);
+          bAll.setAttribute("aria-pressed", "true");
+          bSnap.setAttribute("aria-pressed", "false");
           bAll.addEventListener("click", () => {
             onlySnap = false;
-            bAll.classList.add("is-on");
-            bSnap.classList.remove("is-on");
+            bAll.setAttribute("aria-pressed", "true");
+            bSnap.setAttribute("aria-pressed", "false");
             renderCells();
           });
           bSnap.addEventListener("click", () => {
             onlySnap = true;
-            bSnap.classList.add("is-on");
-            bAll.classList.remove("is-on");
+            bSnap.setAttribute("aria-pressed", "true");
+            bAll.setAttribute("aria-pressed", "false");
             renderCells();
           });
-          bar.append(bAll, bSnap);
+          seg.append(bAll, bSnap);
+          bar.append(seg);
           box.append(bar);
         }
         renderCells();
@@ -1938,117 +1942,212 @@ function mountWatches(ctx) {
 function mountDigest(ctx) {
   const root = ctx.root;
   root.classList.add("bw-desk", "bw-digest");
-  root.append(
-    el("p", "\u7EAF\u672C\u5730\u51B2\u6D6A\u4E0E\u53E3\u5473\u7EDF\u8BA1\uFF0C\u4E0D\u6D88\u8017\u989D\u5916 B \u7AD9\u63A5\u53E3\uFF1B\u542B\u5F85\u770B\u5C0F\u672C\u672C\u4E0E\u540D\u573A\u9762\u6293\u62CD\u3002", "bw-summary")
-  );
   let days = 7;
-  const bar = el("div", null, "bw-digest-bar");
+  const head = el("div", null, "bw-digest-head");
+  const intro = el(
+    "p",
+    "\u7EAF\u672C\u5730\u51B2\u6D6A\u4E0E\u53E3\u5473\u624B\u8D26\uFF0C\u4E0D\u6D88\u8017\u989D\u5916 B \u7AD9\u63A5\u53E3\uFF1B\u542B\u5E38\u770B UP\u3001\u5F85\u770B\u5C0F\u672C\u672C\u4E0E\u540D\u573A\u9762\u7CBE\u9009\u3002",
+    "bw-digest-intro"
+  );
+  const controls = el("div", null, "bw-digest-controls");
+  const seg = el("div", null, "bw-filters");
   const btns = [
-    [7, el("button", "\u8FD1 7 \u5929", "bw-chip is-on")],
-    [30, el("button", "\u8FD1 30 \u5929", "bw-chip")],
-    [0, el("button", "\u5168\u90E8", "bw-chip")]
+    [7, el("button", "\u8FD1 7 \u5929")],
+    [30, el("button", "\u8FD1 30 \u5929")],
+    [0, el("button", "\u5168\u90E8")]
   ];
   for (const [d, b] of btns) {
+    b.setAttribute("aria-pressed", String(d === days));
     b.addEventListener("click", () => {
       days = d;
-      for (const [dd, bb] of btns) bb.classList.toggle("is-on", dd === d);
+      for (const [dd, bb] of btns) bb.setAttribute("aria-pressed", String(dd === d));
       void load();
     });
-    bar.append(b);
+    seg.append(b);
   }
-  const btnRefresh = el("button", "\u5237\u65B0", "bw-chip");
+  const btnRefresh = el("button", "\u5237\u65B0", "bw-digest-refresh");
   btnRefresh.addEventListener("click", () => void load());
-  bar.append(btnRefresh);
-  root.append(bar);
+  controls.append(seg, btnRefresh);
+  head.append(intro, controls);
+  root.append(head);
   const body = el("div", null, "bw-digest-body");
   root.append(body);
-  const statCard = (label, value, sub) => {
+  const statCard = (opts) => {
     const c = el("div", null, "bw-stat");
-    c.append(el("div", value, "bw-stat-val"), el("div", label, "bw-stat-lbl"));
-    if (sub) c.append(el("div", sub, "bw-muted"));
+    c.dataset.tone = opts.tone;
+    const top = el("div", null, "bw-stat-top");
+    top.append(el("span", opts.eyebrow, "bw-stat-eyebrow"), el("span", opts.badge, "bw-stat-badge"));
+    const num = el("div", null, "bw-stat-num");
+    num.append(el("strong", opts.value, "bw-stat-val"));
+    if (opts.unit) num.append(el("span", opts.unit, "bw-stat-unit"));
+    c.append(top, num, el("div", opts.sub, "bw-stat-sub"));
     return c;
   };
+  const secHead = (title, rightText) => {
+    const h = el("div", null, "bw-digest-sec-head");
+    h.append(el("h3", title, "bw-digest-h"));
+    if (rightText) h.append(el("span", rightText, "bw-tag"));
+    return h;
+  };
   async function load() {
+    btnRefresh.disabled = true;
     try {
       const d = await ctx.invoke("digest", [{ days }]);
       body.textContent = "";
       const grid = el("div", null, "bw-stat-grid");
-      const totalEngage = d.engage.likeVideo + d.engage.likeComment + d.engage.favVideo + d.engage.coinVideo;
+      const totalLikes = d.engage.likeVideo + d.engage.likeComment;
+      const totalEngage = totalLikes + d.engage.favVideo + d.engage.coinVideo;
       grid.append(
-        statCard("\u95F2\u901B\u8F6E\u6B21", `${d.roams.rounds}`, `\u5B8C\u6210 ${d.roams.finished} \xB7 \u8BFB\u7247 ${d.roams.videosRead}`),
-        statCard("\u516C\u5F00\u53D1\u8A00", `${d.comments.total}`, `\u56DE\u590D ${d.comments.replies} \xB7 \u4E3B\u52A8 ${d.comments.proactive}`),
-        statCard(
-          "\u8F7B\u4E92\u52A8",
-          `${totalEngage}`,
-          `\u8D5E ${d.engage.likeVideo + d.engage.likeComment} \xB7 \u85CF ${d.engage.favVideo} \xB7 \u5E01 ${d.engage.coinVideo}`
-        ),
-        statCard("\u966A\u770B\u65F6\u957F", `${d.watch.totalMinutes} \u5206`, `${d.watch.sessions} \u573A \xB7 \u540D\u573A\u9762 ${d.watch.snaps}`)
+        statCard({
+          tone: "accent",
+          eyebrow: "\u81EA\u4E3B\u95F2\u901B",
+          badge: `\u8BFB\u7247 ${d.roams.videosRead}`,
+          value: String(d.roams.rounds),
+          unit: "\u8F6E",
+          sub: `\u5B8C\u6210 ${d.roams.finished} \u8F6E \xB7 \u63A2\u7D22\u4E0D\u91CD\u590D\u4F5C\u54C1 ${d.roams.videosRead} \u6761`
+        }),
+        statCard({
+          tone: "good",
+          eyebrow: "\u8BC4\u8BBA\u4EA4\u6D41",
+          badge: `\u56DE\u590D ${d.comments.replies}`,
+          value: String(d.comments.total),
+          unit: "\u6761",
+          sub: `\u901A\u77E5\u56DE\u590D ${d.comments.replies} \xB7 \u4E3B\u52A8\u53D1\u8A00 ${d.comments.proactive}`
+        }),
+        statCard({
+          tone: "warn",
+          eyebrow: "\u8F7B\u4E92\u52A8",
+          badge: d.engage.coinVideo ? `\u6295\u5E01 ${d.engage.coinVideo}` : `\u6536\u85CF ${d.engage.favVideo}`,
+          value: String(totalEngage),
+          unit: "\u6B21",
+          sub: `\u8D5E ${totalLikes}\uFF08\u89C6\u9891 ${d.engage.likeVideo} / \u8BC4 ${d.engage.likeComment}\uFF09\xB7 \u85CF ${d.engage.favVideo} \xB7 \u5E01 ${d.engage.coinVideo}`
+        }),
+        statCard({
+          tone: "rose",
+          eyebrow: "\u4E00\u8D77\u966A\u770B",
+          badge: `\u540D\u573A\u9762 ${d.watch.snaps}`,
+          value: String(d.watch.totalMinutes),
+          unit: "\u5206",
+          sub: `\u5171 ${d.watch.sessions} \u573A\u966A\u770B \xB7 \u6536\u85CF\u540D\u573A\u9762 ${d.watch.snaps} \u5F20`
+        })
       );
       body.append(grid);
+      const two = el("div", null, "bw-digest-two");
       const upSec = el("section", null, "bw-digest-sec");
-      upSec.append(el("h3", "\u5E38\u770B UP \u4E3B", "bw-digest-h"));
+      upSec.append(secHead("\u5E38\u770B UP \u4E3B", d.topAuthors.length ? `Top ${d.topAuthors.length}` : "\u6682\u65E0"));
       if (!d.topAuthors.length) {
-        upSec.append(el("div", "\u8FD9\u4E00\u6BB5\u65F6\u95F4\u91CC\u8FD8\u6CA1\u6709\u8DB3\u591F\u7684\u4F5C\u54C1\u8BB0\u5F55\u3002", "bw-muted"));
+        upSec.append(el("div", "\u8FD9\u6BB5\u65F6\u95F4\u91CC\u8FD8\u6CA1\u6709\u8DB3\u591F\u7684\u4F5C\u54C1\u8BB0\u5F55\uFF0C\u591A\u901B\u51E0\u8F6E\u5C31\u4F1A\u957F\u51FA\u504F\u597D\u699C\u3002", "bw-digest-empty"));
       } else {
-        const chips = el("div", null, "bw-digest-chips");
-        for (const a of d.topAuthors) {
-          chips.append(el("span", `${a.name} \xD7 ${a.count}`, "bw-tag"));
-        }
-        upSec.append(chips);
+        const maxCount = Math.max(1, ...d.topAuthors.map((a) => a.count));
+        const upList = el("div", null, "bw-up-list");
+        d.topAuthors.forEach((a, idx) => {
+          const item = el("div", null, "bw-up-item");
+          const row = el("div", null, "bw-up-row");
+          const left = el("div", null, "bw-up-name");
+          const rank = el("span", String(idx + 1), idx < 3 ? "bw-up-rank is-top" : "bw-up-rank");
+          left.append(rank, el("span", a.name));
+          row.append(left, el("span", `${a.count} \u6B21`, "bw-up-cnt"));
+          const track = el("div", null, "bw-up-track");
+          const fill = el("div", null, "bw-up-fill");
+          fill.style.width = `${Math.max(12, Math.round(a.count / maxCount * 100))}%`;
+          track.append(fill);
+          item.append(row, track);
+          upList.append(item);
+        });
+        upSec.append(upList);
       }
-      body.append(upSec);
+      if (totalEngage > 0) {
+        const mix = el("div", null, "bw-engage-mix");
+        mix.append(el("div", "\u8F7B\u4E92\u52A8\u5206\u5E03", "bw-mix-title"));
+        const bar = el("div", null, "bw-mix-bar");
+        const segs = [
+          ["like", totalLikes, `\u70B9\u8D5E ${totalLikes}`],
+          ["fav", d.engage.favVideo, `\u6536\u85CF ${d.engage.favVideo}`],
+          ["coin", d.engage.coinVideo, `\u6295\u5E01 ${d.engage.coinVideo}`]
+        ];
+        const legend = el("div", null, "bw-mix-legend");
+        for (const [k, n, label] of segs) {
+          if (n <= 0) continue;
+          const part = el("span", null, `bw-mix-seg is-${k}`);
+          part.style.flexGrow = String(n);
+          part.title = label;
+          bar.append(part);
+          const leg = el("span", null, "bw-mix-item");
+          leg.append(el("i", null, `bw-mix-dot is-${k}`), el("span", label));
+          legend.append(leg);
+        }
+        mix.append(bar, legend);
+        upSec.append(mix);
+      }
+      two.append(upSec);
       const wlSec = el("section", null, "bw-digest-sec");
-      wlSec.append(
-        el(
-          "h3",
-          `\u5F85\u770B\u5C0F\u672C\u672C\uFF08\u5F85\u770B ${d.watchlist.todo} / \u5DF2\u770B ${d.watchlist.done}\uFF09`,
-          "bw-digest-h"
-        )
-      );
+      const wlHead = el("div", null, "bw-digest-sec-head");
+      wlHead.append(el("h3", "\u5F85\u770B\u5C0F\u672C\u672C", "bw-digest-h"));
+      const wlBadges = el("div", null, "bw-tags");
+      wlBadges.append(tag(`\u5F85\u770B ${d.watchlist.todo}`, "pending"), tag(`\u5DF2\u770B ${d.watchlist.done}`, "sent"));
+      wlHead.append(wlBadges);
+      wlSec.append(wlHead);
       if (!d.watchlist.items.length) {
-        wlSec.append(el("div", "\u5C0F\u672C\u672C\u8FD8\u662F\u7A7A\u7684\u3002\u6CA1\u770B\u5B8C\u7684\u957F\u89C6\u9891\u53EF\u4EE5\u8BA9\u5979\u8BB0\u4E0B\u6765\u3002", "bw-muted"));
+        wlSec.append(
+          el("div", "\u5C0F\u672C\u672C\u8FD8\u662F\u7A7A\u7684\u3002\u6CA1\u770B\u5B8C\u7684\u957F\u89C6\u9891\u6216\u60F3\u8FFD\u7684\u7CFB\u5217\uFF0C\u5979\u4F1A\u968F\u624B\u8BB0\u5728\u8FD9\u91CC\u3002", "bw-digest-empty")
+        );
       } else {
         const list = el("div", null, "bw-wl-list");
         for (const it of d.watchlist.items) {
-          const row = el("div", null, "bw-wl-row");
-          const left = el("div", null, "bw-wl-main");
-          left.append(
-            tag(it.status === "done" ? "\u5DF2\u770B" : "\u5F85\u770B", it.status === "done" ? "ok" : "pending")
-          );
-          const link = el("a", it.title || it.bvid);
+          const isDone = it.status === "done";
+          const row = el("div", null, isDone ? "bw-wl-row is-done" : "bw-wl-row");
+          const top = el("div", null, "bw-wl-top");
+          const titleWrap = el("div", null, "bw-wl-title-wrap");
+          titleWrap.append(tag(isDone ? "\u5DF2\u770B" : "\u5F85\u770B", isDone ? "sent" : "pending"));
+          const link = el("a", it.title || it.bvid, "bw-wl-link");
           link.href = `https://www.bilibili.com/video/${it.bvid}/`;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
-          left.append(link);
-          const metaParts = [
-            it.author ? it.author : "",
-            it.part && it.part > 1 ? `P${it.part}` : "",
-            it.atSec ? `\u770B\u5230 ${Math.floor(it.atSec / 60)}:${String(it.atSec % 60).padStart(2, "0")}` : "",
-            it.note ? it.note : ""
-          ].filter(Boolean);
-          if (metaParts.length) left.append(el("div", metaParts.join(" \xB7 "), "bw-muted"));
-          const del = el("button", "\u79FB\u9664", "bw-chip");
+          titleWrap.append(link);
+          const del = el("button", "\u79FB\u9664", "bw-wl-del");
+          del.title = "\u4ECE\u5C0F\u672C\u672C\u79FB\u9664";
           del.addEventListener("click", () => {
             void ctx.invoke("watchlist-remove", [{ id: it.id }]).then(() => void load());
           });
-          row.append(left, del);
+          top.append(titleWrap, del);
+          row.append(top);
+          const metaBits = [];
+          if (it.author) metaBits.push(it.author);
+          if (it.part && it.part > 1) metaBits.push(`P${it.part}`);
+          if (it.atSec && it.atSec > 0) {
+            metaBits.push(`\u770B\u5230 ${Math.floor(it.atSec / 60)}:${String(it.atSec % 60).padStart(2, "0")}`);
+          }
+          if (metaBits.length) {
+            const metaRow = el("div", null, "bw-wl-meta");
+            for (const b of metaBits) metaRow.append(el("span", b, "bw-tag"));
+            row.append(metaRow);
+          }
+          if (it.note) {
+            row.append(el("div", it.note, "bw-wl-note"));
+          }
           list.append(row);
         }
         wlSec.append(list);
       }
-      body.append(wlSec);
+      two.append(wlSec);
+      body.append(two);
       const snapSec = el("section", null, "bw-digest-sec");
-      snapSec.append(el("h3", `\u540D\u573A\u9762\u7CBE\u9009\uFF08${d.recentSnaps.length}\uFF09`, "bw-digest-h"));
+      snapSec.append(secHead("\u540D\u573A\u9762\u7CBE\u9009", `${d.recentSnaps.length} \u5F20`));
       if (!d.recentSnaps.length) {
-        snapSec.append(el("div", "\u8FD8\u6CA1\u6709\u540D\u573A\u9762\u6293\u62CD\u3002\u966A\u770B\u65F6\u558A\u5979 snap \u4E00\u5F20\u5C31\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002", "bw-muted"));
+        snapSec.append(
+          el("div", "\u8FD8\u6CA1\u6709\u540D\u573A\u9762\u6293\u62CD\u3002\u966A\u770B\u9047\u5230\u9AD8\u80FD\u77AC\u95F4\u65F6\u558A\u5979\u6293\u62CD\u4E00\u5F20\uFF0C\u5C31\u4F1A\u6536\u8FDB\u8FD9\u91CC\u3002", "bw-digest-empty")
+        );
       } else {
-        const sGrid = el("div", null, "bw-gallery-grid");
+        const sGrid = el("div", null, "bw-snap-grid");
         for (const s of d.recentSnaps) {
-          const cell = el("button", null, "bw-thumb bw-thumb-snap");
+          const cell = el("button", null, "bw-thumb bw-thumb-snap bw-snap-card");
           const cap = s.caption ? `${s.label} \u2014 ${s.caption} \xB7 ${when(s.at)}` : `${s.label} \xB7 ${when(s.at)}`;
           cell.title = cap;
           cell.append(el("span", "\u540D\u573A\u9762", "bw-thumb-badge"));
-          cell.append(el("span", s.caption ? short(s.caption, 28) : s.label, "bw-thumb-label"));
+          const foot = el("div", null, "bw-snap-foot");
+          foot.append(el("span", s.caption ? short(s.caption, 40) : s.label, "bw-snap-cap"));
+          foot.append(el("span", when(s.at), "bw-snap-time"));
+          cell.append(foot);
           cell.addEventListener("click", () => void openImage(ctx, s.id, cap));
           void ctx.invoke("gallery-image", [{ id: s.id }]).then((img) => {
             if (!img?.dataUrl) return;
@@ -2065,6 +2164,8 @@ function mountDigest(ctx) {
     } catch (error) {
       body.textContent = "";
       body.append(el("div", `\u8BFB\u53D6\u51B2\u6D6A\u5C0F\u7ED3\u5931\u8D25\uFF1A${error.message}`, "bw-empty"));
+    } finally {
+      btnRefresh.disabled = false;
     }
   }
   void load();

@@ -377,7 +377,15 @@ export class BiliClient {
         ? {
           method: 'POST',
           headers: {
-            Origin: opts.referer ? 'https://message.bilibili.com' : 'https://www.bilibili.com',
+            Origin: opts.referer
+              ? (() => {
+                  try {
+                    return new URL(opts.referer).origin;
+                  } catch {
+                    return 'https://www.bilibili.com';
+                  }
+                })()
+              : 'https://www.bilibili.com',
             ...(opts.referer ? { Referer: opts.referer } : {}),
             'Content-Type': 'application/x-www-form-urlencoded',
           },
@@ -399,7 +407,7 @@ export class BiliClient {
     if (data.code !== 0) {
       const kind = [-101, -111].includes(data.code)
         ? 'auth'
-        : [-352, -412, -509, 12051].includes(data.code)
+        : [-352, -403, -412, -509, 12051].includes(data.code)
           ? 'rate'
           : 'rejected';
       throw new BiliError(

@@ -3,6 +3,18 @@
 桌宠的市场按本文件的 `## <版本号>` 分段显示更新说明，
 标题里的版本号必须和 `package.json` 的 `version` 一致。
 
+## 0.3.1
+
+**修复投币 -403 请求头与参数问题，重塑「冲浪小结」面板视觉。**
+
+- **轻互动修复**：
+  - 修复 `BiliClient.api()` 在传 `referer` 时误将 `Origin` 固定写成 `message.bilibili.com` 的问题，改为按 `referer` 自动推导来源域。
+  - 轻互动写接口统一补齐 `prepareSession()`（buvid3/buvid4）与具体视频播放页 `Referer`；`coin/add` 补齐网页端常规参数（`cross_domain`、`eab_x`、`ramval`、`source`、`ga`），并对 `-403` 给出明确风控提示。
+- **面板视觉升级**：
+  - 「冲浪小结」统一改用 18px 柔和色阶卡片、分段胶囊时间切换、四色核心指标卡、常看 UP 主横向进度排行、轻互动分布条、待看小本本精致卡片与 16:9 名场面悬停画廊；画集筛选条同步统一为分段胶囊样式。
+
+验证：`pnpm test` 29/29；`pnpm check` 通过；`node scripts/build-webui.mjs` 与 `node scripts/export-describe.mjs` 通过。
+
 ## 0.3.0
 
 **五项新活一次补齐：发现流、轻互动、待看小本本与冲浪小结、开播提醒与直播间陪看、短链番剧解析与名场面抓拍。**

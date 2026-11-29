@@ -955,21 +955,25 @@ function galleryBlock(
         };
         if (snaps.length) {
           const bar = el('div', null, 'bw-gallery-bar');
-          const bAll = el('button', `全部 (${r.items.length})`, 'bw-chip is-on');
-          const bSnap = el('button', `只看名场面 (${snaps.length})`, 'bw-chip');
+          const seg = el('div', null, 'bw-filters');
+          const bAll = el('button', `全部 (${r.items.length})`) as HTMLButtonElement;
+          const bSnap = el('button', `只看名场面 (${snaps.length})`) as HTMLButtonElement;
+          bAll.setAttribute('aria-pressed', 'true');
+          bSnap.setAttribute('aria-pressed', 'false');
           bAll.addEventListener('click', () => {
             onlySnap = false;
-            bAll.classList.add('is-on');
-            bSnap.classList.remove('is-on');
+            bAll.setAttribute('aria-pressed', 'true');
+            bSnap.setAttribute('aria-pressed', 'false');
             renderCells();
           });
           bSnap.addEventListener('click', () => {
             onlySnap = true;
-            bSnap.classList.add('is-on');
-            bAll.classList.remove('is-on');
+            bSnap.setAttribute('aria-pressed', 'true');
+            bAll.setAttribute('aria-pressed', 'false');
             renderCells();
           });
-          bar.append(bAll, bSnap);
+          seg.append(bAll, bSnap);
+          bar.append(seg);
           box.append(bar);
         }
         renderCells();
@@ -1282,131 +1286,239 @@ export function mountDigest(ctx: WebUiPanelContext): void {
   const root = ctx.root;
   root.classList.add('bw-desk', 'bw-digest');
 
-  root.append(
-    el('p', '纯本地冲浪与口味统计，不消耗额外 B 站接口；含待看小本本与名场面抓拍。', 'bw-summary'),
-  );
-
   let days: 7 | 30 | 0 = 7;
-  const bar = el('div', null, 'bw-digest-bar');
+
+  // 顶栏：左侧说明，右侧与「视频与对话」同款的分段胶囊 + 刷新按钮
+  const head = el('div', null, 'bw-digest-head');
+  const intro = el(
+    'p',
+    '纯本地冲浪与口味手账，不消耗额外 B 站接口；含常看 UP、待看小本本与名场面精选。',
+    'bw-digest-intro',
+  );
+  const controls = el('div', null, 'bw-digest-controls');
+  const seg = el('div', null, 'bw-filters');
   const btns: Array<[7 | 30 | 0, HTMLButtonElement]> = [
-    [7, el('button', '近 7 天', 'bw-chip is-on') as HTMLButtonElement],
-    [30, el('button', '近 30 天', 'bw-chip') as HTMLButtonElement],
-    [0, el('button', '全部', 'bw-chip') as HTMLButtonElement],
+    [7, el('button', '近 7 天') as HTMLButtonElement],
+    [30, el('button', '近 30 天') as HTMLButtonElement],
+    [0, el('button', '全部') as HTMLButtonElement],
   ];
   for (const [d, b] of btns) {
+    b.setAttribute('aria-pressed', String(d === days));
     b.addEventListener('click', () => {
       days = d;
-      for (const [dd, bb] of btns) bb.classList.toggle('is-on', dd === d);
+      for (const [dd, bb] of btns) bb.setAttribute('aria-pressed', String(dd === d));
       void load();
     });
-    bar.append(b);
+    seg.append(b);
   }
-  const btnRefresh = el('button', '刷新', 'bw-chip');
+  const btnRefresh = el('button', '刷新', 'bw-digest-refresh') as HTMLButtonElement;
   btnRefresh.addEventListener('click', () => void load());
-  bar.append(btnRefresh);
-  root.append(bar);
+  controls.append(seg, btnRefresh);
+  head.append(intro, controls);
+  root.append(head);
 
   const body = el('div', null, 'bw-digest-body');
   root.append(body);
 
-  const statCard = (label: string, value: string, sub?: string): HTMLElement => {
+  const statCard = (opts: {
+    tone: 'accent' | 'good' | 'warn' | 'rose';
+    eyebrow: string;
+    badge: string;
+    value: string;
+    unit?: string;
+    sub: string;
+  }): HTMLElement => {
     const c = el('div', null, 'bw-stat');
-    c.append(el('div', value, 'bw-stat-val'), el('div', label, 'bw-stat-lbl'));
-    if (sub) c.append(el('div', sub, 'bw-muted'));
+    c.dataset.tone = opts.tone;
+    const top = el('div', null, 'bw-stat-top');
+    top.append(el('span', opts.eyebrow, 'bw-stat-eyebrow'), el('span', opts.badge, 'bw-stat-badge'));
+    const num = el('div', null, 'bw-stat-num');
+    num.append(el('strong', opts.value, 'bw-stat-val'));
+    if (opts.unit) num.append(el('span', opts.unit, 'bw-stat-unit'));
+    c.append(top, num, el('div', opts.sub, 'bw-stat-sub'));
     return c;
   };
 
+  const secHead = (title: string, rightText?: string): HTMLElement => {
+    const h = el('div', null, 'bw-digest-sec-head');
+    h.append(el('h3', title, 'bw-digest-h'));
+    if (rightText) h.append(el('span', rightText, 'bw-tag'));
+    return h;
+  };
+
   async function load(): Promise<void> {
+    btnRefresh.disabled = true;
     try {
       const d = await ctx.invoke<DigestSnapshot>('digest', [{ days }]);
       body.textContent = '';
 
-      // 1. 核心读数网格
+      // 1. 四张核心指标卡
       const grid = el('div', null, 'bw-stat-grid');
-      const totalEngage =
-        d.engage.likeVideo + d.engage.likeComment + d.engage.favVideo + d.engage.coinVideo;
+      const totalLikes = d.engage.likeVideo + d.engage.likeComment;
+      const totalEngage = totalLikes + d.engage.favVideo + d.engage.coinVideo;
       grid.append(
-        statCard('闲逛轮次', `${d.roams.rounds}`, `完成 ${d.roams.finished} · 读片 ${d.roams.videosRead}`),
-        statCard('公开发言', `${d.comments.total}`, `回复 ${d.comments.replies} · 主动 ${d.comments.proactive}`),
-        statCard(
-          '轻互动',
-          `${totalEngage}`,
-          `赞 ${d.engage.likeVideo + d.engage.likeComment} · 藏 ${d.engage.favVideo} · 币 ${d.engage.coinVideo}`,
-        ),
-        statCard('陪看时长', `${d.watch.totalMinutes} 分`, `${d.watch.sessions} 场 · 名场面 ${d.watch.snaps}`),
+        statCard({
+          tone: 'accent',
+          eyebrow: '自主闲逛',
+          badge: `读片 ${d.roams.videosRead}`,
+          value: String(d.roams.rounds),
+          unit: '轮',
+          sub: `完成 ${d.roams.finished} 轮 · 探索不重复作品 ${d.roams.videosRead} 条`,
+        }),
+        statCard({
+          tone: 'good',
+          eyebrow: '评论交流',
+          badge: `回复 ${d.comments.replies}`,
+          value: String(d.comments.total),
+          unit: '条',
+          sub: `通知回复 ${d.comments.replies} · 主动发言 ${d.comments.proactive}`,
+        }),
+        statCard({
+          tone: 'warn',
+          eyebrow: '轻互动',
+          badge: d.engage.coinVideo ? `投币 ${d.engage.coinVideo}` : `收藏 ${d.engage.favVideo}`,
+          value: String(totalEngage),
+          unit: '次',
+          sub: `赞 ${totalLikes}（视频 ${d.engage.likeVideo} / 评 ${d.engage.likeComment}）· 藏 ${d.engage.favVideo} · 币 ${d.engage.coinVideo}`,
+        }),
+        statCard({
+          tone: 'rose',
+          eyebrow: '一起陪看',
+          badge: `名场面 ${d.watch.snaps}`,
+          value: String(d.watch.totalMinutes),
+          unit: '分',
+          sub: `共 ${d.watch.sessions} 场陪看 · 收藏名场面 ${d.watch.snaps} 张`,
+        }),
       );
       body.append(grid);
 
-      // 2. 常看 UP 主 Top 8
-      const upSec = el('section', null, 'bw-digest-sec');
-      upSec.append(el('h3', '常看 UP 主', 'bw-digest-h'));
-      if (!d.topAuthors.length) {
-        upSec.append(el('div', '这一段时间里还没有足够的作品记录。', 'bw-muted'));
-      } else {
-        const chips = el('div', null, 'bw-digest-chips');
-        for (const a of d.topAuthors) {
-          chips.append(el('span', `${a.name} × ${a.count}`, 'bw-tag'));
-        }
-        upSec.append(chips);
-      }
-      body.append(upSec);
+      // 2. 中部双栏：左「常看 UP 主 & 轻互动构成」，右「待看小本本」
+      const two = el('div', null, 'bw-digest-two');
 
-      // 3. 待看小本本
+      // 2a. 常看 UP 主 + 轻互动占比条
+      const upSec = el('section', null, 'bw-digest-sec');
+      upSec.append(secHead('常看 UP 主', d.topAuthors.length ? `Top ${d.topAuthors.length}` : '暂无'));
+      if (!d.topAuthors.length) {
+        upSec.append(el('div', '这段时间里还没有足够的作品记录，多逛几轮就会长出偏好榜。', 'bw-digest-empty'));
+      } else {
+        const maxCount = Math.max(1, ...d.topAuthors.map((a) => a.count));
+        const upList = el('div', null, 'bw-up-list');
+        d.topAuthors.forEach((a, idx) => {
+          const item = el('div', null, 'bw-up-item');
+          const row = el('div', null, 'bw-up-row');
+          const left = el('div', null, 'bw-up-name');
+          const rank = el('span', String(idx + 1), idx < 3 ? 'bw-up-rank is-top' : 'bw-up-rank');
+          left.append(rank, el('span', a.name));
+          row.append(left, el('span', `${a.count} 次`, 'bw-up-cnt'));
+          const track = el('div', null, 'bw-up-track');
+          const fill = el('div', null, 'bw-up-fill');
+          fill.style.width = `${Math.max(12, Math.round((a.count / maxCount) * 100))}%`;
+          track.append(fill);
+          item.append(row, track);
+          upList.append(item);
+        });
+        upSec.append(upList);
+      }
+
+      if (totalEngage > 0) {
+        const mix = el('div', null, 'bw-engage-mix');
+        mix.append(el('div', '轻互动分布', 'bw-mix-title'));
+        const bar = el('div', null, 'bw-mix-bar');
+        const segs: Array<[string, number, string]> = [
+          ['like', totalLikes, `点赞 ${totalLikes}`],
+          ['fav', d.engage.favVideo, `收藏 ${d.engage.favVideo}`],
+          ['coin', d.engage.coinVideo, `投币 ${d.engage.coinVideo}`],
+        ];
+        const legend = el('div', null, 'bw-mix-legend');
+        for (const [k, n, label] of segs) {
+          if (n <= 0) continue;
+          const part = el('span', null, `bw-mix-seg is-${k}`);
+          part.style.flexGrow = String(n);
+          part.title = label;
+          bar.append(part);
+          const leg = el('span', null, 'bw-mix-item');
+          leg.append(el('i', null, `bw-mix-dot is-${k}`), el('span', label));
+          legend.append(leg);
+        }
+        mix.append(bar, legend);
+        upSec.append(mix);
+      }
+      two.append(upSec);
+
+      // 2b. 待看小本本
       const wlSec = el('section', null, 'bw-digest-sec');
-      wlSec.append(
-        el(
-          'h3',
-          `待看小本本（待看 ${d.watchlist.todo} / 已看 ${d.watchlist.done}）`,
-          'bw-digest-h',
-        ),
-      );
+      const wlHead = el('div', null, 'bw-digest-sec-head');
+      wlHead.append(el('h3', '待看小本本', 'bw-digest-h'));
+      const wlBadges = el('div', null, 'bw-tags');
+      wlBadges.append(tag(`待看 ${d.watchlist.todo}`, 'pending'), tag(`已看 ${d.watchlist.done}`, 'sent'));
+      wlHead.append(wlBadges);
+      wlSec.append(wlHead);
+
       if (!d.watchlist.items.length) {
-        wlSec.append(el('div', '小本本还是空的。没看完的长视频可以让她记下来。', 'bw-muted'));
+        wlSec.append(
+          el('div', '小本本还是空的。没看完的长视频或想追的系列，她会随手记在这里。', 'bw-digest-empty'),
+        );
       } else {
         const list = el('div', null, 'bw-wl-list');
         for (const it of d.watchlist.items) {
-          const row = el('div', null, 'bw-wl-row');
-          const left = el('div', null, 'bw-wl-main');
-          left.append(
-            tag(it.status === 'done' ? '已看' : '待看', it.status === 'done' ? 'ok' : 'pending'),
-          );
-          const link = el('a', it.title || it.bvid) as HTMLAnchorElement;
+          const isDone = it.status === 'done';
+          const row = el('div', null, isDone ? 'bw-wl-row is-done' : 'bw-wl-row');
+          const top = el('div', null, 'bw-wl-top');
+          const titleWrap = el('div', null, 'bw-wl-title-wrap');
+          titleWrap.append(tag(isDone ? '已看' : '待看', isDone ? 'sent' : 'pending'));
+          const link = el('a', it.title || it.bvid, 'bw-wl-link') as HTMLAnchorElement;
           link.href = `https://www.bilibili.com/video/${it.bvid}/`;
           link.target = '_blank';
           link.rel = 'noopener noreferrer';
-          left.append(link);
-          const metaParts = [
-            it.author ? it.author : '',
-            it.part && it.part > 1 ? `P${it.part}` : '',
-            it.atSec ? `看到 ${Math.floor(it.atSec / 60)}:${String(it.atSec % 60).padStart(2, '0')}` : '',
-            it.note ? it.note : '',
-          ].filter(Boolean);
-          if (metaParts.length) left.append(el('div', metaParts.join(' · '), 'bw-muted'));
+          titleWrap.append(link);
 
-          const del = el('button', '移除', 'bw-chip');
+          const del = el('button', '移除', 'bw-wl-del') as HTMLButtonElement;
+          del.title = '从小本本移除';
           del.addEventListener('click', () => {
             void ctx.invoke('watchlist-remove', [{ id: it.id }]).then(() => void load());
           });
-          row.append(left, del);
+          top.append(titleWrap, del);
+          row.append(top);
+
+          const metaBits: string[] = [];
+          if (it.author) metaBits.push(it.author);
+          if (it.part && it.part > 1) metaBits.push(`P${it.part}`);
+          if (it.atSec && it.atSec > 0) {
+            metaBits.push(`看到 ${Math.floor(it.atSec / 60)}:${String(it.atSec % 60).padStart(2, '0')}`);
+          }
+          if (metaBits.length) {
+            const metaRow = el('div', null, 'bw-wl-meta');
+            for (const b of metaBits) metaRow.append(el('span', b, 'bw-tag'));
+            row.append(metaRow);
+          }
+          if (it.note) {
+            row.append(el('div', it.note, 'bw-wl-note'));
+          }
           list.append(row);
         }
         wlSec.append(list);
       }
-      body.append(wlSec);
+      two.append(wlSec);
+      body.append(two);
 
-      // 4. 名场面精选
+      // 3. 底栏：名场面精选画廊
       const snapSec = el('section', null, 'bw-digest-sec');
-      snapSec.append(el('h3', `名场面精选（${d.recentSnaps.length}）`, 'bw-digest-h'));
+      snapSec.append(secHead('名场面精选', `${d.recentSnaps.length} 张`));
       if (!d.recentSnaps.length) {
-        snapSec.append(el('div', '还没有名场面抓拍。陪看时喊她 snap 一张就会出现在这里。', 'bw-muted'));
+        snapSec.append(
+          el('div', '还没有名场面抓拍。陪看遇到高能瞬间时喊她抓拍一张，就会收进这里。', 'bw-digest-empty'),
+        );
       } else {
-        const sGrid = el('div', null, 'bw-gallery-grid');
+        const sGrid = el('div', null, 'bw-snap-grid');
         for (const s of d.recentSnaps) {
-          const cell = el('button', null, 'bw-thumb bw-thumb-snap') as HTMLButtonElement;
+          const cell = el('button', null, 'bw-thumb bw-thumb-snap bw-snap-card') as HTMLButtonElement;
           const cap = s.caption ? `${s.label} — ${s.caption} · ${when(s.at)}` : `${s.label} · ${when(s.at)}`;
           cell.title = cap;
           cell.append(el('span', '名场面', 'bw-thumb-badge'));
-          cell.append(el('span', s.caption ? short(s.caption, 28) : s.label, 'bw-thumb-label'));
+          const foot = el('div', null, 'bw-snap-foot');
+          foot.append(el('span', s.caption ? short(s.caption, 40) : s.label, 'bw-snap-cap'));
+          foot.append(el('span', when(s.at), 'bw-snap-time'));
+          cell.append(foot);
           cell.addEventListener('click', () => void openImage(ctx, s.id, cap));
           void ctx.invoke<{ dataUrl?: string }>('gallery-image', [{ id: s.id }]).then((img) => {
             if (!img?.dataUrl) return;
@@ -1423,6 +1535,8 @@ export function mountDigest(ctx: WebUiPanelContext): void {
     } catch (error) {
       body.textContent = '';
       body.append(el('div', `读取冲浪小结失败：${(error as Error).message}`, 'bw-empty'));
+    } finally {
+      btnRefresh.disabled = false;
     }
   }
 
