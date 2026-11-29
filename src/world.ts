@@ -733,6 +733,7 @@ export class BiliWatchWorld implements World {
           '现在有一个 B 站闲逛机会。**要不要逛你自己决定**，也可以跳过。',
           '有人找你时：完成当前已开始的读取或发送，保存进度后先回应新消息，不再翻下一页。',
           '本轮所有读取和发言都要带 `roamId`。先用 `bili_roam({ action: "begin", id })` 或 `skip`，结束时 `finish` 并简记有价值的见闻。',
+          '找片可用 `bili_discover` 刷首页推荐（feed）/ 热门 / 相关推荐（related）/ 稍后再看（toview）；没看完的长片可记进 `bili_watchlist` 下次续看。',
           '愿意接某一楼的话，用 `bili_comments` 返回的 target，不需要等 @；没有想说的就不发。',
           ...(this.watchlist.todoCount() > 0
             ? [
@@ -746,6 +747,7 @@ export class BiliWatchWorld implements World {
             limits: st.limits,
             usedToday: st.usedToday,
           }),
+          ...this.engageHintLines(),
           ...this.recommendHintLines(),
         ].join('\n'),
         meta: { roamId: round.id },
@@ -898,6 +900,31 @@ export class BiliWatchWorld implements World {
     const gap = (Date.now() - Date.parse(last.createdAt)) / 1000;
     const min = Number(this.cfg().posting?.minIntervalSec) || 0;
     return gap >= min ? 0 : Math.max(1, Math.ceil(min - gap));
+  }
+
+  /**
+   * 闲逛机会里的轻互动提示 —— 仅在总开关开启、已登录且至少有一项剩余额度时出现。
+   * 关着或额度用完时整行不出现，避免浪费上下文或诱发拒绝报错。
+   */
+  private engageHintLines(): string[] {
+    const e = this.cfg().engage;
+    if (!e?.enabled || !this.cookie()) return [];
+    const used = this.store.engagementCountsForDay(todayKey(this.ctx.timezone).slice(0, 10));
+    const parts: string[] = [];
+    if ((e.allowLike || e.allowCommentLike) && e.maxDailyLikes - used.likes > 0) {
+      const kinds = [e.allowLike ? '视频' : '', e.allowCommentLike ? '评论' : ''].filter(Boolean).join('/');
+      parts.push(`${kinds}点赞剩 ${e.maxDailyLikes - used.likes}`);
+    }
+    if (e.allowFav && e.maxDailyFavs - used.favs > 0) {
+      parts.push(`收藏剩 ${e.maxDailyFavs - used.favs}`);
+    }
+    if (e.allowCoin && e.maxDailyCoins - used.coins > 0) {
+      parts.push(`投币剩 ${e.maxDailyCoins - used.coins}`);
+    }
+    if (!parts.length) return [];
+    return [
+      `【轻互动】今日剩余：${parts.join(' · ')}。觉得喜欢但不想硬写评论，可以顺手 \`bili_react\`（不用凑次数）。`,
+    ];
   }
 
   /**
