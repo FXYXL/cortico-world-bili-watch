@@ -1,8 +1,8 @@
 {
   "name": "cortico-world-bili-watch",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "type": "module",
-  "description": "Cortico World：只做 B 站的社交伴侣。看视频（分镜图+逐格台词，低成本）、看评论、接楼发言、自主闲逛；带通知监听与可见性核验。",
+  "description": "Cortico World：B 站专用社交与陪看伴侣。低成本分镜读片（带弹幕与短链/番剧解析）、首页推荐/相关推荐/稍后再看发现、视频与直播间实时弹幕陪看（含名场面抓拍）、评论接楼、轻互动三连、待看小本本、开播提醒、私信动态与冲浪小结面板。",
   "license": "MIT",
   "author": "FXYXL",
   "repository": {
