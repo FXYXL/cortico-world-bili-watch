@@ -91,3 +91,14 @@ test('casual roaming replies stay short', () => {
   assert.equal(plan.mode, 'ack');
   assert.equal(plan.maxChars, 90);
 });
+
+test('recent em-dash, corner quotes, and disclaimer habits trigger natural voice reminders even in roaming', () => {
+  const outbox = [
+    { id: '1', accountId: 'a', status: 'sent', createdAt: '2026-11-29', text: '看到那个「牌子」——挺有意思的。' },
+    { id: '2', accountId: 'a', status: 'sent', createdAt: '2026-11-29', text: '「这句」——我要抄走，这点我没法核实。' },
+  ] as any;
+  const plan = planReply('哈哈太真实了', [], 'a', outbox, true);
+  assert.match(plan.prompt, /不用破折号/);
+  assert.ok(plan.avoid.some((item) => /破折号偏多/.test(item)));
+  assert.ok(plan.avoid.some((item) => /框框引号/.test(item)));
+});

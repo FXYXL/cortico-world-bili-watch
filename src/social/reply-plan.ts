@@ -48,14 +48,29 @@ function ownStyleWarnings(outbox: readonly SendRecord[], accountId: string): str
   const recent = outbox
     .filter((record) => record.accountId === accountId && record.status === 'sent' && record.text)
     .slice(-16);
-  if (recent.length < 5) return [];
-  const startsWithEcho = recent.filter((record) => /^\s*[「“"']/.test(record.text)).length;
-  const binary = recent.filter((record) => /不是.{0,32}(?:而是|是)/.test(record.text)).length;
+  if (recent.length < 2) return [];
   const warnings: string[] = [];
-  if (startsWithEcho >= 4 && startsWithEcho / recent.length >= 0.35) {
-    warnings.push('最近已经常用引号复述开头，这次换个直接反应。');
+  if (recent.length >= 5) {
+    const startsWithEcho = recent.filter((record) => /^\s*[「“"']/.test(record.text)).length;
+    const binary = recent.filter((record) => /不是.{0,32}(?:而是|是)/.test(record.text)).length;
+    if (startsWithEcho >= 4 && startsWithEcho / recent.length >= 0.35) {
+      warnings.push('最近已经常用引号复述开头，这次换个直接反应。');
+    }
+    if (binary >= 3) warnings.push('最近“不是……而是……”偏多，这次别用二分句。');
   }
-  if (binary >= 3) warnings.push('最近“不是……而是……”偏多，这次别用二分句。');
+  const latest = recent.slice(-8);
+  const dashCount = latest.filter((record) => /——|--/.test(record.text)).length;
+  const cornerQuoteCount = latest.filter((record) => /[「」『』]/.test(record.text)).length;
+  const metaDisclaimerCount = latest.filter((record) => /没法核实|只说我看到的|无法确认/.test(record.text)).length;
+  if (dashCount >= 2) {
+    warnings.push('最近评论破折号偏多，这次用普通逗号句号说大白话，别用破折号。');
+  }
+  if (cornerQuoteCount >= 2) {
+    warnings.push('最近常用框框引号括词，这次直接把词说出来就行，别加框框引号。');
+  }
+  if (metaDisclaimerCount >= 1) {
+    warnings.push('不确定的细节直接跳过不提，别把“没法核实、只说我看到的”写成评论正文。');
+  }
   return warnings;
 }
 
@@ -101,6 +116,7 @@ export function planReply(
     '只回应指定对象；旁边评论只是参考，不照搬语气，也不把重复意见当事实依据。',
   ];
   avoid.push('只做一种交流动作；可接情绪、直接答、补细节、说明不确定、必要时追问或收住，不凑“认同—解释—升华”。');
+  avoid.push('像平时聊天顺手接一句，保留自己的性格和口语节奏；不用破折号、不用框框引号括词，不写观后感总结或评测腔。');
   if (shape === 'summary') {
     avoid.push('对方已经总结过了；不要再写“这句/这条说到点上”，直接补一个新细节或收住。');
   } else if (shape === 'question') {
@@ -117,7 +133,8 @@ export function planReply(
     : suppressNearby
       ? '旁边的长总结只当资料，不跟着它的语气继续写论文。'
       : '';
-  const styleWarning = roaming ? '' : (ownStyleWarnings(outbox, accountId)[0] ?? '');
+  const ownWarnings = ownStyleWarnings(outbox, accountId);
+  const styleWarning = ownWarnings.slice(0, 2).join(' ');
   const specificAdvice = [contextWarning, styleWarning].filter(Boolean).join(' ');
   if (specificAdvice) avoid.push(specificAdvice);
   const labels: Record<ReplyMode, string> = {

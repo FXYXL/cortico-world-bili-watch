@@ -680,12 +680,16 @@ export class BilibiliBrowserSender {
       const { page } = await this.open(combined, opts.expectedAccountId);
       stage = '打开视频页面';
       await page.goto(videoUrl, { waitUntil: 'domcontentloaded', timeout: 25_000 });
+      // 等待视频页前端水合，避免点在还没绑定 click 事件的 SSR 静态按钮上
+      await page.waitForLoadState('load', { timeout: 12_000 }).catch(() => {});
 
       stage = '定位投币按钮';
       const coinBtn = page
         .locator('.video-coin.video-toolbar-left-item, .video-coin-info, .toolbar-left-item-wrap .video-coin')
         .first();
       await coinBtn.waitFor({ state: 'visible', timeout: 18_000 });
+      await coinBtn.scrollIntoViewIfNeeded().catch(() => {});
+      await page.waitForTimeout(1500);
 
       // 已经点亮（已投过）直接幂等返回
       const alreadyLit = await coinBtn
@@ -704,15 +708,29 @@ export class BilibiliBrowserSender {
         .catch(() => null);
 
       stage = '打开投币弹窗';
-      await coinBtn.click();
-
       const dialog = page.locator('.coin-operated-m-exp, .coin-operated-m, .bili-dialog-bomb').first();
-      await dialog.waitFor({ state: 'visible', timeout: 10_000 });
+      // 水合偶发偏慢：最多尝试点 3 次投币按钮直到弹窗出现
+      let opened = false;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        await coinBtn.scrollIntoViewIfNeeded().catch(() => {});
+        await coinBtn.click();
+        try {
+          await dialog.waitFor({ state: 'visible', timeout: 4_000 });
+          opened = true;
+          break;
+        } catch {
+          await page.waitForTimeout(1200);
+        }
+      }
+      if (!opened) {
+        await dialog.waitFor({ state: 'visible', timeout: 6_000 });
+      }
 
-      // 显式选择「1 个硬币」（防止默认选中 2 币）
+      // 显式选择「1 个硬币」（页面默认常选中 2 硬币，点完确认 .left-con 亮起再提交）
       const oneCoin = dialog.locator('.mc-box.left-con, .mc-box').first();
       if (await oneCoin.count()) {
-        await oneCoin.click().catch(() => {});
+        await oneCoin.click();
+        await page.waitForTimeout(200);
       }
 
       // 同步「同时点赞」勾选框状态
@@ -726,7 +744,7 @@ export class BilibiliBrowserSender {
       }
 
       stage = '点击确定投币';
-      const confirmBtn = dialog.locator('.bi-btn, button:has-text("确定")').first();
+      const confirmBtn = dialog.locator('.coin-bottom .bi-btn, .bi-btn, button:has-text("确定")').first();
       await confirmBtn.waitFor({ state: 'visible', timeout: 8_000 });
       await confirmBtn.click();
 
