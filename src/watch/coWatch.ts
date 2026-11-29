@@ -14,6 +14,7 @@
  * 陪看是**主人发起**的场景：鱼不自主 open。字幕由 world 在 open 后灌进来
  * （`setSubtitles`，走已有的 HTTP 拉取），本层不发任何 B 站请求。
  */
+import { parseLiveRoomId } from '../core/client.ts';
 import { DanmakuPool, spread, subtitlesBetween, type SubtitleLine } from '../core/danmaku.ts';
 import {
   cellSpans,
@@ -25,7 +26,7 @@ import {
   selectFrames,
   type FrameMeta,
 } from './capture.ts';
-import { WatchBrowser, type Playback, type VideoInfo } from './browser.ts';
+import { WatchBrowser, type LiveRoomInfo, type Playback, type VideoInfo } from './browser.ts';
 
 const SAMPLE_CAP = 90;
 
@@ -143,6 +144,9 @@ export class CoWatch {
    */
   private subtitleAuto = false;
   private readonly danmaku = new DanmakuPool();
+  /** 当前陪看模式：vod 点播视频 / live 直播间。 */
+  private watchMode: 'vod' | 'live' = 'vod';
+  private liveRoom: LiveRoomInfo | null = null;
 
   private captureTimer: ReturnType<typeof setInterval> | null = null;
   private observeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -233,29 +237,52 @@ export class CoWatch {
 
   /* ------------------------------------------------------------ 控制 */
 
-  async open(videoId: string): Promise<{ title: string; duration: number }> {
-    if (this.state === 'watching' || this.state === 'ready' || this.state === 'paused') {
-      // 已经开着：换片 = 直接跳转，观察循环重启
-      await this.browser.openVideo(videoId);
-      await this.refreshMeta();
-      this.state = 'watching';
-      this.startedAt = Date.now();
-      this.autoPaused = false;
-      this.startObserving();
-      return { title: this.info?.title ?? '', duration: this.info?.duration ?? 0 };
+  async open(
+    videoId: string,
+  ): Promise<{ title: string; duration: number; isLive?: boolean; roomId?: string; uname?: string }> {
+    const liveRoomId = parseLiveRoomId(videoId);
+    const alreadyOpen = this.state === 'watching' || this.state === 'ready' || this.state === 'paused';
+    if (!alreadyOpen) {
+      this.state = 'opening';
+      this.error = null;
     }
-    this.state = 'opening';
-    this.error = null;
     try {
+      if (liveRoomId) {
+        this.watchMode = 'live';
+        this.info = null;
+        this.subtitle = [];
+        this.subtitleLabel = '';
+        this.subtitleAuto = false;
+        this.danmaku.clear();
+        const room = await this.browser.openLive(liveRoomId);
+        this.liveRoom = room;
+        this.state = 'watching';
+        this.startedAt = Date.now();
+        this.autoPaused = false;
+        this.startObserving();
+        return {
+          title: room.title,
+          duration: 0,
+          isLive: true,
+          roomId: room.roomId,
+          uname: room.uname,
+        };
+      }
+      this.watchMode = 'vod';
+      this.liveRoom = null;
       await this.browser.openVideo(videoId);
       await this.refreshMeta();
       this.state = 'watching';
       this.startedAt = Date.now();
       this.autoPaused = false;
       this.startObserving();
-      return { title: this.info?.title ?? '', duration: this.info?.duration ?? 0 };
+      return { title: this.info?.title ?? '', duration: this.info?.duration ?? 0, isLive: false };
     } catch (e) {
-      this.state = 'off';
+      if (!alreadyOpen) {
+        this.state = 'off';
+        this.watchMode = 'vod';
+        this.liveRoom = null;
+      }
       this.error = (e as Error).message;
       throw e;
     }
@@ -279,6 +306,9 @@ export class CoWatch {
 
   async seek(sec: number): Promise<void> {
     this.assertOpen();
+    if (this.watchMode === 'live') {
+      throw new Error('当前在直播间陪看，不支持拖动进度条（seek）。');
+    }
     await this.browser.seek(sec);
   }
 
@@ -304,13 +334,21 @@ export class CoWatch {
     const shot = await this.browser.frame(this.cfg().cellWidth * 2, this.cfg().cellHeight * 2, this.cfg().jpegQuality);
     if (!shot) throw new Error('拿不到当前画面（播放器没就绪？）。');
     const pb = await this.browser.playback();
-    const t = shot.t;
-    const sub = subtitlesBetween(this.subtitle, t - 3, t + 3).slice(0, 4);
-    const dm = this.danmaku.between(t - 2, t + 2);
+    const isLive = this.watchMode === 'live';
+    const t = isLive ? Math.max(0, (Date.now() - this.startedAt) / 1000) : shot.t;
+    const sub = isLive ? [] : subtitlesBetween(this.subtitle, t - 3, t + 3).slice(0, 4);
+    const liveDm = isLive ? await this.browser.drainLiveDanmaku() : [];
+    const dm = isLive ? [] : this.danmaku.between(t - 2, t + 2);
+    const title = isLive ? this.liveRoom?.title || '直播间' : this.info?.title || '视频';
     const lines = [
-      `[look] ${this.info ? `《${this.info.title}》` : '视频'} ${clock(t)}${pb ? ` / ${clock(pb.duration)}` : ''}${pb && !pb.paused ? '，播放中' : '，已暂停'}。`,
+      isLive
+        ? `[look·直播] 《${title}》${this.liveRoom?.uname ? ` — ${this.liveRoom.uname}` : ''}（已看 ${clock(t)}，直播中）。`
+        : `[look] ${this.info ? `《${this.info.title}》` : '视频'} ${clock(t)}${pb ? ` / ${clock(pb.duration)}` : ''}${pb && !pb.paused ? '，播放中' : '，已暂停'}。`,
       ...(sub.length ? [`附近字幕：${sub.map((s) => `${clock(s.from)} ${s.content}`).join(' | ')}`] : []),
       ...(dm.length ? [`附近弹幕 ${dm.length} 条：${spread(dm, 8).map((d) => `${clock(d.t)} ${d.content}`).join('；')}`] : []),
+      ...(liveDm.length
+        ? [`实时直播弹幕 ${liveDm.length} 条：${liveDm.slice(-10).map((d) => (d.author ? `${d.author}：${d.content}` : d.content)).join('；')}`]
+        : []),
       '画面就是这张图。引用画面内容时说「现在/刚才」，不要装作看了全片。',
     ];
     this.countFrame();
@@ -327,12 +365,58 @@ export class CoWatch {
     };
   }
 
+  /**
+   * 名场面抓拍：截取一张高清单帧，留作画集书签（可附一句吐槽/备注）。
+   */
+  async snap(caption?: string): Promise<{
+    text: string;
+    blobs: FrameBlob[];
+    frameAt: number;
+    bvid?: string;
+    title?: string;
+    caption?: string;
+  }> {
+    this.assertOpen();
+    const q = Math.max(88, this.cfg().jpegQuality);
+    const shot = await this.browser.frame(this.cfg().cellWidth * 2, this.cfg().cellHeight * 2, q);
+    if (!shot) throw new Error('拿不到当前画面（播放器没就绪？）。');
+    const isLive = this.watchMode === 'live';
+    const t = isLive ? Math.max(0, (Date.now() - this.startedAt) / 1000) : shot.t;
+    const note = String(caption ?? '').trim().slice(0, 160);
+    const title = isLive ? this.liveRoom?.title || '直播间' : this.info?.title || '视频';
+    const bvid = isLive ? undefined : this.info?.bvid || undefined;
+    const sub = isLive ? [] : subtitlesBetween(this.subtitle, t - 2, t + 2).slice(0, 2);
+    const lines = [
+      `[名场面抓拍] 《${title}》 ${clock(t)}${note ? ` — ${note}` : ''}。`,
+      ...(sub.length ? [`当时台词：${sub.map((s) => s.content).join(' / ')}`] : []),
+      '已存进画集「名场面」，以后可以直接翻看。',
+    ];
+    this.countFrame();
+    return {
+      text: lines.join('\n'),
+      frameAt: t,
+      ...(bvid ? { bvid } : {}),
+      title,
+      ...(note ? { caption: note } : {}),
+      blobs: [
+        {
+          bytes: Buffer.from(shot.jpeg, 'base64'),
+          mime: 'image/jpeg',
+          name: `snap-${Math.round(t * 1000)}.jpg`,
+          fallbackText: `名场面 ${clock(t)}${note ? ` · ${note}` : ''}`,
+        },
+      ],
+    };
+  }
+
   async exit(): Promise<{ watchedMin: number; scenes: number }> {
     const watchedMin = Math.round((Date.now() - this.startedAt) / 60_000);
     const scenes = this.scenes;
     this.stopTimers();
     await this.browser.stop();
     this.state = 'off';
+    this.watchMode = 'vod';
+    this.liveRoom = null;
     this.info = null;
     this.subtitle = [];
     this.subtitleLabel = '';
@@ -443,8 +527,13 @@ export class CoWatch {
       return;
     }
     this.sampleFails = 0;
+    // 直播流的 video.currentTime 可能重置或无总时长，用自开窗起的真实经过秒数作单调时钟
+    const sampleT =
+      this.watchMode === 'live'
+        ? Math.max(0.1, (Date.now() - this.startedAt) / 1000)
+        : s.t;
     const last = this.samples.at(-1);
-    if (last && s.t <= last.t) return;
+    if (last && sampleT <= last.t) return;
     const luma = s.gray.reduce((a, b) => a + b, 0) / s.gray.length;
     const mafd = this.prevGray ? meanAbsDiff(this.prevGray, s.gray) : 0;
     // 镜头切换是帧差的跳变而不是大差值：平稳运动 mafd 一直高，min(mafd, |mafd−prev|) 对切换保持低
@@ -452,7 +541,7 @@ export class CoWatch {
     this.prevMafd = mafd;
     this.prevGray = s.gray;
     this.samples.push({
-      t: s.t,
+      t: sampleT,
       jpeg: s.jpeg,
       gray: s.gray,
       w: s.w,
@@ -501,6 +590,7 @@ export class CoWatch {
     const wasEnded = this.prevEnded;
     this.prevPaused = pb.paused;
     this.prevEnded = pb.ended;
+    if (this.watchMode === 'live') return;
     if (this.prevPaused === wasPaused && this.prevEnded === wasEnded) return;
     if (pb.ended && !wasEnded) {
       // 播完**不等于**结束：B 站经常自动连播下一集。以前这里立刻 stopTimers + paused，
@@ -672,7 +762,13 @@ export class CoWatch {
 
     const v = this.info;
     const lines: string[] = [];
-    if (mode === 'playing') {
+    const isLive = this.watchMode === 'live';
+    const liveTitle = this.liveRoom?.title || '直播间';
+    if (isLive) {
+      lines.push(
+        `[陪看·直播] 《${liveTitle}》${this.liveRoom?.uname ? ` — ${this.liveRoom.uname}` : ''} 已陪看 ${clock(t1)}，直播中。`,
+      );
+    } else if (mode === 'playing') {
       lines.push(
         `[陪看]${v ? `《${v.title}》` : ''} 现在 ${clock(t1)}${v ? ` / ${clock(v.duration)}` : ''}，播放中。`,
       );
@@ -714,13 +810,30 @@ export class CoWatch {
     }
     const board = renderStoryboard(cells, { fmt: clock, subtitleData: this.subtitle.length > 0 });
     if (board) lines.push(board);
-    const dm = this.danmaku.between(t0, t1);
-    if (dm.length) {
-      const quoted = spread(dm, 10);
-      lines.push(
-        `弹幕 ${clock(t0)}–${clock(t1)} 共 ${dm.length} 条${quoted.length < dm.length ? `，引 ${quoted.length} 条` : ''}：` +
-          quoted.map((d) => `${clock(d.t)} ${d.content}`).join('；'),
-      );
+    if (isLive) {
+      const liveDm = await this.browser.drainLiveDanmaku();
+      if (liveDm.length) {
+        const deduped: string[] = [];
+        const seen = new Set<string>();
+        for (const d of liveDm) {
+          const line = d.author ? `${d.author}：${d.content}` : d.content;
+          if (!seen.has(d.content)) {
+            seen.add(d.content);
+            deduped.push(line);
+          }
+        }
+        const picked = deduped.slice(-12);
+        lines.push(`实时弹幕（近一段 ${liveDm.length} 条，摘 ${picked.length} 条）：${picked.join('；')}`);
+      }
+    } else {
+      const dm = this.danmaku.between(t0, t1);
+      if (dm.length) {
+        const quoted = spread(dm, 10);
+        lines.push(
+          `弹幕 ${clock(t0)}–${clock(t1)} 共 ${dm.length} 条${quoted.length < dm.length ? `，引 ${quoted.length} 条` : ''}：` +
+            quoted.map((d) => `${clock(d.t)} ${d.content}`).join('；'),
+        );
+      }
     }
     lines.push(
       mode === 'playing'

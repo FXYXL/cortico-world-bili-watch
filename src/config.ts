@@ -134,6 +134,12 @@ export interface FocusConfig {
   allowMentions: boolean;
   /** 每天最多 @ 几次。 */
   maxDailyMentions: number;
+  /** 特别关注/关注主播开播提醒开关（默认关）。 */
+  notifyLive: boolean;
+  /** 要盯开播的主播 UID 列表（逗号/空格分隔）；留空 = 盯上面特别关注填的 UID。 */
+  liveUids: string;
+  /** 开播检测周期（秒，默认 180）。 */
+  livePollSec: number;
 }
 
 /**
@@ -218,6 +224,32 @@ export interface ObserveConfig {
   enabled: boolean;
 }
 
+/**
+ * 轻互动（点赞 / 收藏 / 评论点赞 / 投币）。
+ *
+ * 全部写操作默认保守关闭；投币单独再加一道开关且单次固定 1 币，防止误耗硬币。
+ */
+export interface EngageConfig {
+  /** 轻互动总开关。默认关。 */
+  enabled: boolean;
+  /** 允许给视频点赞。 */
+  allowLike: boolean;
+  /** 允许把喜欢的视频收进默认收藏夹。 */
+  allowFav: boolean;
+  /** 允许给评论点赞。 */
+  allowCommentLike: boolean;
+  /** 允许给视频投币（单次固定 1 币）。**单独默认关**。 */
+  allowCoin: boolean;
+  /** 视频点赞 + 评论点赞每日合计上限。 */
+  maxDailyLikes: number;
+  /** 每日收藏上限。 */
+  maxDailyFavs: number;
+  /** 每日投币上限（硬币宝贵，默认 2 枚）。 */
+  maxDailyCoins: number;
+  /** 两次轻互动的最小间隔（秒）。 */
+  minIntervalSec: number;
+}
+
 export interface BiliWatchConfig {
   enabled: boolean;
 
@@ -229,6 +261,7 @@ export interface BiliWatchConfig {
   recommend: RecommendConfig;
   dynamics: DynamicsConfig;
   posting: PostingConfig;
+  engage: EngageConfig;
   monitor: ObserveConfig;
 
   /** 睡眠时间：这段时间里不推闲逛机会、不推评论回复（私信可配）。 */
@@ -386,6 +419,9 @@ export const BILI_WATCH_DEFAULTS: BiliWatchConfig = {
     autoReplyIntervalMinutes: 30,
     allowMentions: false,
     maxDailyMentions: 3,
+    notifyLive: false,
+    liveUids: '',
+    livePollSec: 180,
   },
 
   // 推荐给主人：默认关。清单只是参考，次数单独一本账。
@@ -422,6 +458,19 @@ export const BILI_WATCH_DEFAULTS: BiliWatchConfig = {
     // 默认关：先让她自己决定要不要按时间丢。
     dropStaleReplies: false,
     staleReplyHours: 24,
+  },
+
+  // 轻互动默认关；投币再加一道独立开关（默认关）
+  engage: {
+    enabled: false,
+    allowLike: true,
+    allowFav: true,
+    allowCommentLike: true,
+    allowCoin: false,
+    maxDailyLikes: 30,
+    maxDailyFavs: 10,
+    maxDailyCoins: 2,
+    minIntervalSec: 15,
   },
 
   monitor: { enabled: true, intervalSec: 60 },

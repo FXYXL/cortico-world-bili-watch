@@ -268,6 +268,70 @@ export const BILI_WATCH_CONFIG_GROUP: ConfigGroup = {
         'x-hot': true,
       },
 
+      /* -------------------------------------------------- 3.5 轻互动（点赞/收藏/投币） */
+      'worlds.bili-watch.engage.enabled': {
+        type: 'boolean',
+        title: '允许轻互动（点赞/收藏/投币）',
+        description: '总开关。默认关：打开后才能给视频点赞、收藏、投币或给评论点赞。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.engage.allowLike': {
+        type: 'boolean',
+        title: '允许给视频点赞',
+        description: '看到喜欢的视频顺手点个赞。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.engage.allowFav': {
+        type: 'boolean',
+        title: '允许收藏视频',
+        description: '把喜欢的视频加入默认收藏夹（也可指定收藏夹）。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.engage.allowCommentLike': {
+        type: 'boolean',
+        title: '允许给评论点赞',
+        description: '看到有共鸣的神评点个赞就走，不用硬憋回复。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.engage.allowCoin': {
+        type: 'boolean',
+        title: '允许给视频投币（每次固定 1 币）',
+        description: '单独开关，默认关。硬币不可撤回，打开前请确认每日上限。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.engage.maxDailyLikes': {
+        type: 'integer',
+        title: '每日点赞上限（视频+评论合计）',
+        minimum: 0,
+        maximum: 200,
+        description: '视频点赞和评论点赞共用这本小账。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.engage.maxDailyFavs': {
+        type: 'integer',
+        title: '每日收藏上限',
+        minimum: 0,
+        maximum: 100,
+        description: '每天最多往收藏夹里收几个视频。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.engage.maxDailyCoins': {
+        type: 'integer',
+        title: '每日投币上限',
+        minimum: 0,
+        maximum: 10,
+        description: '单次固定 1 枚，默认每天最多 2 枚。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.engage.minIntervalSec': {
+        type: 'integer',
+        title: '轻互动最小间隔（秒）',
+        minimum: 3,
+        maximum: 600,
+        description: '两次点赞/收藏/投币之间至少隔几秒，防触发风控。',
+        'x-hot': true,
+      },
+
       /* -------------------------------------------------- 4. 闲逛 */
       'worlds.bili-watch.roaming.enabled': {
         type: 'boolean',
@@ -397,6 +461,26 @@ export const BILI_WATCH_CONFIG_GROUP: ConfigGroup = {
         title: '每日最多 @ 几次',
         minimum: 0,
         maximum: 30,
+        'x-hot': true,
+      },
+      'worlds.bili-watch.focus.notifyLive': {
+        type: 'boolean',
+        title: '关注主播开播提醒',
+        description: '默认关。打开后会定时检查下面主播是否开播，新开播时推一条 bili.live 提醒（遵守睡眠时间段，同一场不重推）。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.focus.liveUids': {
+        type: 'string',
+        title: '开播提醒的主播 UID 列表',
+        description: '支持多个 UID（逗号或空格分隔）；留空默认监控上面「特别关注」填的那个 UID。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.focus.livePollSec': {
+        type: 'integer',
+        title: '开播检测间隔（秒）',
+        minimum: 60,
+        maximum: 3600,
+        description: '默认 180 秒检查一次。',
         'x-hot': true,
       },
       'worlds.bili-watch.focus.autoReplyNewComments': {

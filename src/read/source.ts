@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import { join } from 'node:path';
 
 import type { Engine } from '../engine/load.js';
-import { BiliClient } from '../core/client.js';
+import { BiliClient, isBiliInput } from '../core/client.js';
 import type { Video as BiliMeta, PlayInfo } from '../core/video.js';
 import { getVideo, getPlayInfo, getSubtitles, getFrameSource } from '../core/video.js';
 import { BiliError } from '../core/types.js';
@@ -79,8 +79,7 @@ export interface ResolveOptions {
 }
 
 const isHttp = (v: string) => /^https?:\/\//i.test(v);
-const isBili = (v: string) =>
-  /bilibili\.com/i.test(v) || /^(BV[0-9A-Za-z]{10}|av\d{1,20})$/i.test(v.trim());
+const isBili = (v: string) => isBiliInput(v);
 
 function transcriptDir(dataDir: string): string {
   return join(dataDir, 'transcripts');

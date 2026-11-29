@@ -26,6 +26,8 @@ const API = 'https://api.bilibili.com';
 const PASSPORT = 'https://passport.bilibili.com';
 /** 私信域（会话列表 / 拉对话 / 发消息）。注释里那三条规矩对它一样生效。 */
 const VC = 'https://api.vc.bilibili.com';
+/** 直播域（批量查开播状态）。 */
+export const LIVE_API = 'https://api.live.bilibili.com';
 /** seg.so 弹幕分片也在主域。 */
 export const DM_SEG = (cid: string | number, aid: string | number, seg: number): string =>
   `${API}/x/v2/dm/web/seg.so?type=1&oid=${cid}&pid=${aid}&segment_index=${seg}`;
@@ -127,6 +129,55 @@ export function videoOid(input: unknown): string {
   if (q) return q[1];
   throw new BiliError('视频标识无效：要数字 aid、BV 号或视频链接。', 'invalid');
 }
+
+/** 识别 B 站短链接（手机端分享常见 b23.tv / bili2233.cn）。 */
+export function isBiliShortUrl(input: string): boolean {
+  const s = String(input ?? '').trim();
+  return /https?:\/\/(?:b23\.tv|bili2233\.cn)\/[0-9A-Za-z_-]+/i.test(s);
+}
+
+/** 识别番剧/剧集标识（ep12345 / ss12345 或完整 bangumi 链接）。 */
+export function parseBangumiId(input: string): { kind: 'ep' | 'ss'; id: string } | null {
+  const s = String(input ?? '').trim();
+  const direct = s.match(/^(ep|ss)(\d{1,12})$/i);
+  if (direct) return { kind: direct[1].toLowerCase() as 'ep' | 'ss', id: direct[2] };
+  const inUrl = s.match(/bilibili\.com\/bangumi\/play\/(ep|ss)(\d{1,12})/i);
+  if (inUrl) return { kind: inUrl[1].toLowerCase() as 'ep' | 'ss', id: inUrl[2] };
+  return null;
+}
+
+/** 识别 B 站直播间标识（live:12345 / https://live.bilibili.com/12345）。 */
+export function parseLiveRoomId(input: string): string | null {
+  const s = String(input ?? '').trim();
+  const direct = s.match(/^live[:/](\d{1,12})$/i);
+  if (direct) return direct[1];
+  const inUrl = s.match(/live\.bilibili\.com\/(?:h5\/)?(\d{1,12})/i);
+  if (inUrl) return inUrl[1];
+  return null;
+}
+
+/** 统一判断输入是不是 B 站视频/番剧/直播/短链（兼容分享文案里夹带链接）。 */
+export function isBiliInput(input: string): boolean {
+  const s = String(input ?? '').trim();
+  if (!s) return false;
+  return (
+    /bilibili\.com/i.test(s) ||
+    isBiliShortUrl(s) ||
+    Boolean(parseBangumiId(s)) ||
+    Boolean(parseLiveRoomId(s)) ||
+    /^(BV[0-9A-Za-z]{10}|av\d{1,20})$/i.test(s)
+  );
+}
+
+const ALLOWED_REDIRECT_HOST = (host: string): boolean => {
+  const h = host.toLowerCase();
+  return (
+    h === 'b23.tv' ||
+    h === 'bili2233.cn' ||
+    h === 'bilibili.com' ||
+    h.endsWith('.bilibili.com')
+  );
+};
 
 /**
  * 评论区目标校验。
@@ -299,16 +350,30 @@ export class BiliClient {
     path: string,
     params: Record<string, string | number> = {},
     signal?: AbortSignal,
-    opts: { withCookie?: boolean; form?: Record<string, string | number>; origin?: string; referer?: string } = {},
+    opts: {
+      withCookie?: boolean;
+      form?: Record<string, string | number>;
+      json?: unknown;
+      origin?: string;
+      referer?: string;
+    } = {},
   ): Promise<any> {
     const base = opts.origin ?? API;
     const url = new URL(path, base);
-    if (![API, PASSPORT, VC].includes(url.origin)) throw new BiliError('请求目标无效。', 'invalid');
+    if (![API, PASSPORT, VC, LIVE_API].includes(url.origin)) throw new BiliError('请求目标无效。', 'invalid');
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
 
-    const { data } = await this.raw(
-      url.href,
-      opts.form
+    const reqInit: RequestInit = opts.json !== undefined
+      ? {
+          method: 'POST',
+          headers: {
+            Origin: 'https://live.bilibili.com',
+            ...(opts.referer ? { Referer: opts.referer } : {}),
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(opts.json),
+        }
+      : opts.form
         ? {
           method: 'POST',
           headers: {
@@ -322,7 +387,11 @@ export class BiliClient {
         }
         : opts.referer
           ? { headers: { Referer: opts.referer } }
-          : {},
+          : {};
+
+    const { data } = await this.raw(
+      url.href,
+      reqInit,
       signal,
       opts.withCookie !== false,
     );
@@ -338,7 +407,7 @@ export class BiliClient {
         kind,
       );
     }
-    return data.data ?? {};
+    return data.data ?? data.result ?? {};
   }
 
   /* ---------------------------------------------------------------- 登录 */
@@ -635,5 +704,112 @@ export class BiliClient {
       if (part.slice(0, idx).trim() === name) return part.slice(idx + 1).trim();
     }
     return '';
+  }
+
+  /* ------------------------------------------------------------ 短链与番剧解析 */
+
+  /**
+   * 受控展开 B 站短链接（b23.tv / bili2233.cn）。
+   *
+   * 仅跟最多 3 跳且不带 cookie；每一跳都校验目标域名属于 B 站白名单，防止 SSRF。
+   */
+  async resolveShortUrl(input: string, signal?: AbortSignal): Promise<string> {
+    const match = String(input ?? '').match(/https?:\/\/(?:b23\.tv|bili2233\.cn)\/[0-9A-Za-z_-]+/i);
+    if (!match) throw new BiliError('不是有效的 B 站短链接。', 'invalid');
+
+    let current = match[0];
+    for (let hop = 0; hop < 3; hop += 1) {
+      const u = new URL(current);
+      if (!ALLOWED_REDIRECT_HOST(u.hostname)) {
+        throw new BiliError('短链跳转目标不属于 B 站域名，已拒绝。', 'invalid');
+      }
+      const timeout = AbortSignal.timeout(this.o.timeoutMs ?? 15_000);
+      const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+      let resp: Response;
+      try {
+        resp = await this.fetcher(u.href, {
+          method: 'GET',
+          headers: { 'User-Agent': USER_AGENT },
+          redirect: 'manual',
+          signal: combined,
+        });
+      } catch {
+        if (signal?.aborted) throw new BiliError('操作已取消。', 'network');
+        throw new BiliError('展开 B 站短链接失败或超时，请稍后再试。', 'network');
+      }
+      const loc = resp.headers.get('location');
+      if (resp.status >= 300 && resp.status < 400 && loc) {
+        const next = new URL(loc, u.href);
+        if (!ALLOWED_REDIRECT_HOST(next.hostname)) {
+          throw new BiliError('短链跳转目标不属于 B 站域名，已拒绝。', 'invalid');
+        }
+        current = next.href;
+        if (!isBiliShortUrl(current)) return current;
+        continue;
+      }
+      return current;
+    }
+    throw new BiliError('短链跳转次数过多，无法解析。', 'invalid');
+  }
+
+  /**
+   * 番剧 ep/ss 标识换取可读取的 BV/av 号。
+   *
+   * 走 `/pgc/view/web/season`（响应主体在 `result` 字段）；ep 精准定位该集，ss 默认取第一集。
+   */
+  async resolveBangumi(
+    ref: { kind: 'ep' | 'ss'; id: string },
+    signal?: AbortSignal,
+  ): Promise<{ bvid: string; aid: string; title: string; epId?: string }> {
+    const params = ref.kind === 'ep' ? { ep_id: ref.id } : { season_id: ref.id };
+    const result = await this.api('/pgc/view/web/season', params, signal);
+    const episodes: any[] = Array.isArray(result?.episodes) ? result.episodes : [];
+    const pick =
+      ref.kind === 'ep'
+        ? episodes.find((e) => String(e?.id ?? e?.ep_id ?? '') === ref.id)
+        : episodes.find((e) => e?.bvid || e?.aid) ?? episodes[0];
+    if (!pick) {
+      throw new BiliError(`找不到番剧 ${ref.kind}${ref.id} 对应的剧集。`, 'invalid');
+    }
+    const bvid = String(pick.bvid ?? '').trim();
+    const aid = pick.aid ? numericId(pick.aid) : bvid ? bv2av(bvid) ?? '' : '';
+    if (!bvid && !aid) {
+      throw new BiliError(`番剧 ${ref.kind}${ref.id} 缺少可用的 BV/av 编号。`, 'invalid');
+    }
+    const title = String(pick.share_copy || pick.long_title || pick.title || result?.title || '').slice(0, 200);
+    return {
+      bvid: bvid || `av${aid}`,
+      aid,
+      title,
+      ...(pick.id ? { epId: String(pick.id) } : {}),
+    };
+  }
+
+  /**
+   * 把各种 B 站视频输入（短链、分享文案、番剧 ep/ss、完整链接、BV/av）统一成标准编号或链接。
+   *
+   * 普通 BV / av / 完整视频链接**零网络开销**直接返回。
+   */
+  async resolveVideoInput(input: string, signal?: AbortSignal): Promise<string> {
+    let s = String(input ?? '').trim();
+    if (!s) return s;
+
+    // 1. 短链接（包括手机端分享文案里夹带的 b23.tv）
+    if (isBiliShortUrl(s)) {
+      s = await this.resolveShortUrl(s, signal);
+    } else if (/https?:\/\/[^\s]*bilibili\.com\/[^\s]+/i.test(s) && !/^https?:\/\//i.test(s)) {
+      // 分享文案里夹带完整链接：直接把 URL 摘出来
+      const m = s.match(/https?:\/\/[^\s]+/i);
+      if (m) s = m[0];
+    }
+
+    // 2. 番剧 ep/ss → 映射为对应剧集的 bvid（或 av 号）
+    const bangumi = parseBangumiId(s);
+    if (bangumi) {
+      const resolved = await this.resolveBangumi(bangumi, signal);
+      return resolved.bvid;
+    }
+
+    return s;
   }
 }

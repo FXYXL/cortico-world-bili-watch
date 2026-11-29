@@ -92,6 +92,19 @@ export interface VideoInfo {
   chapters: Array<{ from: number; to: number; title: string }>;
 }
 
+export interface LiveRoomInfo {
+  roomId: string;
+  title: string;
+  uname: string;
+  url: string;
+}
+
+export interface LiveDanmakuItem {
+  t: number;
+  author: string;
+  content: string;
+}
+
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
@@ -418,6 +431,115 @@ export class WatchBrowser {
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('video', { timeout: NAV_TIMEOUT_MS });
     await this.play().catch(() => {});
+  }
+
+  /**
+   * 打开 B 站直播间并挂载轻量实时弹幕监听（直接观察聊天区 DOM，不额外维护 WS 协议）。
+   */
+  async openLive(roomId: string): Promise<LiveRoomInfo> {
+    const cleanId = String(roomId ?? '').trim();
+    if (!/^\d{1,12}$/.test(cleanId)) throw new Error(`认不出直播间号：${roomId}`);
+    const page = await this.ensure();
+    const url = `https://live.bilibili.com/${cleanId}`;
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('video', { timeout: NAV_TIMEOUT_MS }).catch(() => {});
+    await this.play().catch(() => {});
+
+    // 注入 MutationObserver 收集聊天区新弹幕（上限 120 条环形队列）
+    await page
+      .evaluate(() => {
+        const w = window as any;
+        w.__bvLiveDm = [];
+        if (w.__bvLiveObs) {
+          try {
+            w.__bvLiveObs.disconnect();
+          } catch {
+            /* ignore */
+          }
+        }
+        const pushNode = (node: Element) => {
+          const textEl =
+            node.querySelector('.danmaku-content') ??
+            node.querySelector('.danmaku-item-right') ??
+            node;
+          const userEl = node.querySelector('.user-name');
+          const content = (
+            node.getAttribute('data-danmaku') ||
+            (textEl as HTMLElement)?.innerText ||
+            ''
+          )
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 120);
+          if (!content) return;
+          const author = (
+            node.getAttribute('data-uname') ||
+            (userEl as HTMLElement)?.innerText ||
+            ''
+          )
+            .replace(/[:：\s]+$/g, '')
+            .trim()
+            .slice(0, 32);
+          w.__bvLiveDm.push({ t: Date.now(), author, content });
+          if (w.__bvLiveDm.length > 120) w.__bvLiveDm.splice(0, w.__bvLiveDm.length - 120);
+        };
+        const box =
+          document.querySelector('#chat-items') ??
+          document.querySelector('.chat-history-list') ??
+          document.body;
+        const obs = new MutationObserver((muts) => {
+          for (const m of muts) {
+            for (const n of m.addedNodes) {
+              if (!(n instanceof Element)) continue;
+              if (n.matches('.danmaku-item, .chat-item.danmaku-item')) pushNode(n);
+              else n.querySelectorAll('.danmaku-item').forEach((c) => pushNode(c));
+            }
+          }
+        });
+        obs.observe(box, { childList: true, subtree: true });
+        w.__bvLiveObs = obs;
+      })
+      .catch(() => {});
+
+    const meta = (await page
+      .evaluate(() => {
+        const titleEl =
+          document.querySelector('.live-title .text') ??
+          document.querySelector('.room-info-upper-row .title') ??
+          document.querySelector('h1');
+        const nameEl =
+          document.querySelector('.room-owner-username') ??
+          document.querySelector('.anchor-name');
+        const title =
+          ((titleEl as HTMLElement | null)?.innerText || document.title || '')
+            .replace(/\s*-\s*哔哩哔哩直播.*$/i, '')
+            .trim() || '直播间';
+        const uname = ((nameEl as HTMLElement | null)?.innerText || '').trim();
+        return { title: title.slice(0, 120), uname: uname.slice(0, 60) };
+      })
+      .catch(() => ({ title: `直播间 ${cleanId}`, uname: '' }))) as { title: string; uname: string };
+
+    return {
+      roomId: cleanId,
+      title: meta.title || `直播间 ${cleanId}`,
+      uname: meta.uname,
+      url,
+    };
+  }
+
+  /** 取出并清空上次以来捕获的直播间实时弹幕。 */
+  async drainLiveDanmaku(): Promise<LiveDanmakuItem[]> {
+    const page = this.page;
+    if (!page || page.isClosed()) return [];
+    const list = await page
+      .evaluate(() => {
+        const w = window as any;
+        const items = Array.isArray(w.__bvLiveDm) ? w.__bvLiveDm.slice() : [];
+        w.__bvLiveDm = [];
+        return items;
+      })
+      .catch(() => []);
+    return Array.isArray(list) ? (list as LiveDanmakuItem[]) : [];
   }
 
   async videoInfo(): Promise<VideoInfo | null> {

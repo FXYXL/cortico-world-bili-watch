@@ -1,6 +1,6 @@
 {
   "name": "cortico-world-bili-watch",
-  "version": "0.2.22",
+  "version": "0.3.0",
   "type": "module",
   "description": "Cortico World：只做 B 站的社交伴侣。看视频（分镜图+逐格台词，低成本）、看评论、接楼发言、自主闲逛；带通知监听与可见性核验。",
   "license": "MIT",
@@ -44,11 +44,15 @@
   ],
   "scripts": {
     "check": "node scripts/check-syntax.mjs",
+    "test": "tsx --test test/*.test.mts",
     "build:webui": "node scripts/build-webui.mjs",
     "prepack": "node scripts/build-webui.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.64.1",
     "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
   }
 }

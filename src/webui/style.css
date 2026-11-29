@@ -224,6 +224,19 @@
   font-variant-numeric: tabular-nums;
 }
 .bw-gallery-toggle { font-size: 12px; padding: 5px 12px; margin: 8px 0 2px; }
+.bw-gallery-bar { display: flex; gap: 6px; margin-block: 0 8px; flex-wrap: wrap; }
+.bw-thumb-snap { border-color: color-mix(in srgb, var(--bw-accent) 65%, var(--bw-line)); }
+.bw-thumb-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--bw-accent);
+  color: #fff;
+  line-height: 1.2;
+}
 
 .bw-lightbox {
   position: fixed;
@@ -239,3 +252,40 @@
 .bw-lightbox-box { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; }
 .bw-lightbox img { max-width: 100%; max-height: 82vh; border-radius: 10px; box-shadow: 0 10px 40px rgba(0, 0, 0, .45); }
 .bw-lightbox-note { color: #fff; font-size: 12px; opacity: .86; text-align: center; }
+
+/* 冲浪小结页：遵循宿主 .panelslot 居中规则，只用 margin-block，不用四边简写覆盖 auto */
+.bw-digest-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-block: 8px 12px; }
+.bw-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-block: 0 14px;
+}
+.bw-stat {
+  border: 1px solid var(--bw-line);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--bw-card, transparent);
+}
+.bw-stat-val { font-size: 22px; font-weight: 700; line-height: 1.2; }
+.bw-stat-lbl { font-size: 12px; margin-block: 4px 2px; font-weight: 600; }
+.bw-digest-sec {
+  border: 1px solid var(--bw-line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-block: 10px;
+}
+.bw-digest-h { margin-block: 0 10px; font-size: 14px; font-weight: 600; }
+.bw-digest-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.bw-wl-list { display: flex; flex-direction: column; gap: 8px; }
+.bw-wl-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 6px;
+  border-top: 1px solid var(--bw-line);
+}
+.bw-wl-row:first-child { border-top: 0; padding-top: 0; }
+.bw-wl-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.bw-wl-main a { font-weight: 500; word-break: break-all; }

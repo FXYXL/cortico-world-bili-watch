@@ -43,7 +43,7 @@ export interface GalleryBlob {
 }
 
 /** 这张图属于哪儿。 */
-export type GalleryKind = 'watch' | 'storyboard' | 'strip' | 'other';
+export type GalleryKind = 'watch' | 'storyboard' | 'strip' | 'snap' | 'other';
 
 export interface GalleryEntry {
   id: string;
@@ -54,8 +54,12 @@ export interface GalleryEntry {
   file: string;
   bytes: number;
   mime: string;
-  /** 人看的一句话：「观察帧 1:20」「分镜图 2/6」。 */
+  /** 人看的一句话：「观察帧 1:20」「分镜图 2/6」「名场面 3:14」。 */
   label: string;
+  /** 名场面抓拍的配文/吐槽。 */
+  caption?: string;
+  /** 抓拍/观察帧对应的视频时刻（秒）。 */
+  frameAt?: number;
   oid?: string;
   bvid?: string;
   title?: string;
@@ -78,6 +82,10 @@ export interface GalleryMeta {
   at?: string;
   /** 覆盖单张图的 label（不传就用 blob 的 fallbackText / name）。 */
   label?: string;
+  /** 名场面抓拍的配文/吐槽。 */
+  caption?: string;
+  /** 对应的视频时刻（秒）。 */
+  frameAt?: number;
 }
 
 export interface GalleryQuery {
@@ -201,6 +209,8 @@ export class Gallery {
           bytes: buf.length,
           mime: blob.mime || MIME_BY_EXT[ext] || 'image/jpeg',
           label: String(meta.label ?? blob.fallbackText ?? blob.name ?? '画面').slice(0, 120),
+          ...(meta.caption?.trim() ? { caption: meta.caption.trim().slice(0, 160) } : {}),
+          ...(typeof meta.frameAt === 'number' && Number.isFinite(meta.frameAt) ? { frameAt: Math.max(0, Math.round(meta.frameAt)) } : {}),
           ...(meta.oid ? { oid: meta.oid } : {}),
           ...(meta.bvid ? { bvid: meta.bvid } : {}),
           ...(meta.title ? { title: meta.title.slice(0, 200) } : {}),

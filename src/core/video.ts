@@ -129,7 +129,8 @@ export async function getVideo(
   part = 1,
   signal?: AbortSignal,
 ): Promise<Video> {
-  const id = videoId(input);
+  const resolved = await client.resolveVideoInput(input, signal);
+  const id = videoId(resolved);
   const d = await client.api(
     '/x/web-interface/view',
     id.startsWith('BV') || id.startsWith('bv') ? { bvid: id } : { aid: id.slice(2) },

@@ -29,16 +29,36 @@ import type { FocusBinding, FocusWork, FocusCheck, Contact } from './focus.ts';
 const ROAM_KEEP = 500;
 /** 陪看记录保留场数（一场几百字节，不占地方）。 */
 const WATCH_KEEP = 150;
+/** 轻互动记录保留条数（用于防重与冲浪统计）。 */
+const ENGAGE_KEEP = 1000;
+
+export type EngageKind = 'like_video' | 'coin_video' | 'fav_video' | 'like_comment';
+
+export interface EngageRecord {
+  id: string;
+  kind: EngageKind;
+  /** 去重键：视频用 aid，评论用 `${type}:${oid}:${rpid}`。 */
+  targetKey: string;
+  bvid?: string;
+  title?: string;
+  at: string;
+  /** 本地日期键 YYYY-MM-DD，方便按日限额统计。 */
+  day: string;
+}
 
 interface State {
   dynamicOffers?: Record<string, DynamicOffer>;
   dynamicPosts?: DynamicPost[];
   dynamics?: PublicDynamic[];
   dynamicReads?: Record<string, number>;
+  /** 轻互动记录（点赞/收藏/投币/评论点赞，用于防重、限额与统计）。 */
+  engagements?: EngageRecord[];
   /** 私信发送账本（3 天窗口，护栏用）。 */
   dmSends?: Array<{ at: string; talkerId: string }>;
   /** 私信投递水位（talkerId → 已投递的最后消息时间/未读数）。**必须持久化**：内存态一重启就清零，重启后会把旧消息全推一遍。 */
   dmWatermark?: Record<string, { lastAt: number; unread: number }>;
+  /** 开播提醒水位（uid → 已推送过的 liveTime，0 表示当前未播）。 */
+  liveSeen?: Record<string, number>;
   focusBindings: FocusBinding[];
   focusWorks: FocusWork[];
   focusChecks: Record<string, FocusCheck>;
@@ -116,6 +136,7 @@ export class SocialStore {
         )
           throw new Error();
         if (s.dmSends !== undefined && !Array.isArray(s.dmSends)) throw new Error();
+    if (s.engagements !== undefined && !Array.isArray(s.engagements)) throw new Error();
         if (
           s.dmWatermark !== undefined &&
           (!s.dmWatermark || typeof s.dmWatermark !== 'object' || Array.isArray(s.dmWatermark))
@@ -648,6 +669,58 @@ export class SocialStore {
     Object.assign(r, patch);
     this.save();
     return structuredClone(r);
+  }
+  /** 全部轻互动记录（按时间正序）。 */
+  engagements(): EngageRecord[] {
+    return structuredClone(this.state.engagements ?? []);
+  }
+  /** 判断同类型动作是否已对同一目标做过（防重复点赞/扣币）。 */
+  hasEngagement(kind: EngageKind, targetKey: string): EngageRecord | undefined {
+    const hit = (this.state.engagements ?? []).find(
+      (e) => e.kind === kind && e.targetKey === targetKey,
+    );
+    return hit ? structuredClone(hit) : undefined;
+  }
+  /** 记一条轻互动并落盘。 */
+  recordEngagement(item: Omit<EngageRecord, 'id'>): EngageRecord {
+    const list = this.state.engagements ?? (this.state.engagements = []);
+    const rec: EngageRecord = { ...item, id: randomUUID() };
+    list.push(rec);
+    if (list.length > ENGAGE_KEEP) {
+      this.state.engagements = list.slice(-ENGAGE_KEEP);
+    }
+    this.save();
+    return structuredClone(rec);
+  }
+  /** 统计某一本地日（YYYY-MM-DD）的轻互动消耗。 */
+  engagementCountsForDay(day: string): { likes: number; favs: number; coins: number } {
+    let likes = 0;
+    let favs = 0;
+    let coins = 0;
+    for (const e of this.state.engagements ?? []) {
+      if (e.day !== day) continue;
+      if (e.kind === 'like_video' || e.kind === 'like_comment') likes += 1;
+      else if (e.kind === 'fav_video') favs += 1;
+      else if (e.kind === 'coin_video') coins += 1;
+    }
+    return { likes, favs, coins };
+  }
+  /** 最近一次轻互动的时间戳（ms），没有返回 0。 */
+  lastEngagementAt(): number {
+    const last = (this.state.engagements ?? []).at(-1);
+    const t = last ? Date.parse(last.at) : NaN;
+    return Number.isFinite(t) ? t : 0;
+  }
+  /** 读取某主播上次已提醒过的开播时间戳（0 表示未开播或未提醒）。 */
+  getLiveSeen(uid: string): number {
+    return Number(this.state.liveSeen?.[uid] ?? 0) || 0;
+  }
+  /** 更新某主播的开播提醒水位并落盘。 */
+  setLiveSeen(uid: string, liveTime: number): void {
+    const map = this.state.liveSeen ?? (this.state.liveSeen = {});
+    if (map[uid] === liveTime) return;
+    map[uid] = liveTime;
+    this.save();
   }
   feed(key: string, sinceAt = Math.floor(Date.now() / 1000)) {
     if (!this.state.feeds[key]) {

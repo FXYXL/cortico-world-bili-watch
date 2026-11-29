@@ -24,8 +24,10 @@
  */
 
 import type { InboxItem, SendRecord } from '../core/types.ts';
+import type { Gallery, GalleryEntry } from '../social/gallery.ts';
 import type { RoamSession } from '../social/roaming.ts';
 import type { SocialStore } from '../social/store.ts';
+import type { Watchlist, WatchlistItem } from '../social/watchlist.ts';
 
 export type TimelineFilter = 'all' | 'pending' | 'sent';
 
@@ -309,5 +311,178 @@ export function buildTimeline(
       ...(r.summary ? { summary: r.summary } : {}),
       videos: (r.videos ?? []).map((v) => v.title).slice(-5),
     })),
+  };
+}
+
+/* ---------------------------------------------------------- 冲浪小结 / 口味统计 */
+
+export interface DigestSnapshot {
+  /** 统计窗口（7 / 30 / 0=全部）。 */
+  days: number;
+  roams: {
+    rounds: number;
+    finished: number;
+    videosRead: number;
+  };
+  comments: {
+    total: number;
+    replies: number;
+    proactive: number;
+  };
+  engage: {
+    likeVideo: number;
+    likeComment: number;
+    favVideo: number;
+    coinVideo: number;
+  };
+  watch: {
+    sessions: number;
+    totalMinutes: number;
+    snaps: number;
+  };
+  topAuthors: Array<{ name: string; count: number }>;
+  watchlist: {
+    todo: number;
+    done: number;
+    items: WatchlistItem[];
+  };
+  recentSnaps: Array<Pick<GalleryEntry, 'id' | 'at' | 'label' | 'caption' | 'bvid' | 'title' | 'frameAt'>>;
+}
+
+/**
+ * 纯本地冲浪与口味统计（零外网请求）。
+ *
+ * 从 `SocialStore`、`Gallery`、`Watchlist` 聚合近 7 天 / 30 天 / 全部的活动数据。
+ */
+export function buildDigest(o: {
+  store: SocialStore;
+  gallery: Gallery;
+  watchlist: Watchlist;
+  days?: number;
+  nowMs?: number;
+}): DigestSnapshot {
+  const days = o.days === 7 || o.days === 30 ? o.days : 0;
+  const now = o.nowMs ?? Date.now();
+  const since = days > 0 ? now - days * 86_400_000 : 0;
+  const inWindow = (iso?: string): boolean => {
+    if (!since) return true;
+    const t = iso ? Date.parse(iso) : NaN;
+    return Number.isFinite(t) && t >= since;
+  };
+
+  // 1. 闲逛与读过的视频
+  const roams = o.store.roams().filter((r) => inWindow(r.completedAt ?? r.createdAt));
+  const seenVideoIds = new Set<string>();
+  const videoAuthorByAid = new Map<string, string>();
+  for (const v of o.store.videos()) {
+    if (v.aid && v.author) videoAuthorByAid.set(String(v.aid), String(v.author));
+  }
+  const authorCounts = new Map<string, number>();
+  const bumpAuthor = (name?: string) => {
+    const n = String(name ?? '').trim();
+    if (!n || n === '未知UP') return;
+    authorCounts.set(n, (authorCounts.get(n) ?? 0) + 1);
+  };
+
+  for (const r of roams) {
+    for (const v of r.videos ?? []) {
+      const k = String(v.aid || v.id || '');
+      if (k) seenVideoIds.add(k);
+      bumpAuthor(videoAuthorByAid.get(String(v.aid ?? '')));
+    }
+  }
+  for (const v of o.store.videos()) {
+    if (inWindow((v as any).updatedAt ?? (v as any).seenAt)) {
+      if (v.aid) seenVideoIds.add(String(v.aid));
+      bumpAuthor(v.author);
+    }
+  }
+
+  // 2. 公开发言
+  const sends = o.store
+    .outbox()
+    .filter((s) => s.status !== 'rejected' && inWindow(s.createdAt));
+  let replies = 0;
+  let proactive = 0;
+  for (const s of sends) {
+    if (s.inboxId) replies += 1;
+    else proactive += 1;
+  }
+
+  // 3. 轻互动
+  const engage = { likeVideo: 0, likeComment: 0, favVideo: 0, coinVideo: 0 };
+  for (const e of o.store.engagements()) {
+    if (!inWindow(e.at)) continue;
+    if (e.kind === 'like_video') engage.likeVideo += 1;
+    else if (e.kind === 'like_comment') engage.likeComment += 1;
+    else if (e.kind === 'fav_video') engage.favVideo += 1;
+    else if (e.kind === 'coin_video') engage.coinVideo += 1;
+  }
+
+  // 4. 陪看与名场面
+  const watches = o.store.watches().filter((w) => inWindow(w.startedAt));
+  let totalMinutes = 0;
+  for (const w of watches) {
+    const start = Date.parse(w.startedAt);
+    const end = w.endedAt ? Date.parse(w.endedAt) : NaN;
+    if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+      totalMinutes += Math.max(1, Math.round((end - start) / 60_000));
+    } else if (w.duration > 0) {
+      totalMinutes += Math.max(1, Math.round(w.duration / 60));
+    }
+  }
+
+  const allSnaps = o.gallery.list({ kind: 'snap', limit: 200 }).items.filter((e) => inWindow(e.at));
+  const recentSnaps = allSnaps
+    .slice(-12)
+    .reverse()
+    .map((e) => ({
+      id: e.id,
+      at: e.at,
+      label: e.label,
+      ...(e.caption ? { caption: e.caption } : {}),
+      ...(e.bvid ? { bvid: e.bvid } : {}),
+      ...(e.title ? { title: e.title } : {}),
+      ...(e.frameAt !== undefined ? { frameAt: e.frameAt } : {}),
+    }));
+
+  // 5. 常看 UP 主 Top 8
+  const topAuthors = [...authorCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 8)
+    .map(([name, count]) => ({ name, count }));
+
+  // 6. 待看小本本
+  const wlCounts = o.watchlist.counts();
+  const wlItems = [
+    ...o.watchlist.list('todo', 20),
+    ...o.watchlist.list('done', 10),
+  ].slice(0, 25);
+
+  return {
+    days,
+    roams: {
+      rounds: roams.length,
+      finished: roams.filter((r) => r.status === 'finished').length,
+      videosRead: seenVideoIds.size,
+    },
+    comments: {
+      total: sends.length,
+      replies,
+      proactive,
+    },
+    engage,
+    watch: {
+      sessions: watches.length,
+      totalMinutes,
+      snaps: allSnaps.length,
+    },
+    topAuthors,
+    watchlist: {
+      todo: wlCounts.todo,
+      done: wlCounts.done,
+      items: wlItems,
+    },
+    recentSnaps,
   };
 }

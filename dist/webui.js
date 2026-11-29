@@ -226,6 +226,69 @@ var BILI_WATCH_CONFIG_GROUP = {
         maximum: 3600,
         "x-hot": true
       },
+      /* -------------------------------------------------- 3.5 轻互动（点赞/收藏/投币） */
+      "worlds.bili-watch.engage.enabled": {
+        type: "boolean",
+        title: "\u5141\u8BB8\u8F7B\u4E92\u52A8\uFF08\u70B9\u8D5E/\u6536\u85CF/\u6295\u5E01\uFF09",
+        description: "\u603B\u5F00\u5173\u3002\u9ED8\u8BA4\u5173\uFF1A\u6253\u5F00\u540E\u624D\u80FD\u7ED9\u89C6\u9891\u70B9\u8D5E\u3001\u6536\u85CF\u3001\u6295\u5E01\u6216\u7ED9\u8BC4\u8BBA\u70B9\u8D5E\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.engage.allowLike": {
+        type: "boolean",
+        title: "\u5141\u8BB8\u7ED9\u89C6\u9891\u70B9\u8D5E",
+        description: "\u770B\u5230\u559C\u6B22\u7684\u89C6\u9891\u987A\u624B\u70B9\u4E2A\u8D5E\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.engage.allowFav": {
+        type: "boolean",
+        title: "\u5141\u8BB8\u6536\u85CF\u89C6\u9891",
+        description: "\u628A\u559C\u6B22\u7684\u89C6\u9891\u52A0\u5165\u9ED8\u8BA4\u6536\u85CF\u5939\uFF08\u4E5F\u53EF\u6307\u5B9A\u6536\u85CF\u5939\uFF09\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.engage.allowCommentLike": {
+        type: "boolean",
+        title: "\u5141\u8BB8\u7ED9\u8BC4\u8BBA\u70B9\u8D5E",
+        description: "\u770B\u5230\u6709\u5171\u9E23\u7684\u795E\u8BC4\u70B9\u4E2A\u8D5E\u5C31\u8D70\uFF0C\u4E0D\u7528\u786C\u618B\u56DE\u590D\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.engage.allowCoin": {
+        type: "boolean",
+        title: "\u5141\u8BB8\u7ED9\u89C6\u9891\u6295\u5E01\uFF08\u6BCF\u6B21\u56FA\u5B9A 1 \u5E01\uFF09",
+        description: "\u5355\u72EC\u5F00\u5173\uFF0C\u9ED8\u8BA4\u5173\u3002\u786C\u5E01\u4E0D\u53EF\u64A4\u56DE\uFF0C\u6253\u5F00\u524D\u8BF7\u786E\u8BA4\u6BCF\u65E5\u4E0A\u9650\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.engage.maxDailyLikes": {
+        type: "integer",
+        title: "\u6BCF\u65E5\u70B9\u8D5E\u4E0A\u9650\uFF08\u89C6\u9891+\u8BC4\u8BBA\u5408\u8BA1\uFF09",
+        minimum: 0,
+        maximum: 200,
+        description: "\u89C6\u9891\u70B9\u8D5E\u548C\u8BC4\u8BBA\u70B9\u8D5E\u5171\u7528\u8FD9\u672C\u5C0F\u8D26\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.engage.maxDailyFavs": {
+        type: "integer",
+        title: "\u6BCF\u65E5\u6536\u85CF\u4E0A\u9650",
+        minimum: 0,
+        maximum: 100,
+        description: "\u6BCF\u5929\u6700\u591A\u5F80\u6536\u85CF\u5939\u91CC\u6536\u51E0\u4E2A\u89C6\u9891\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.engage.maxDailyCoins": {
+        type: "integer",
+        title: "\u6BCF\u65E5\u6295\u5E01\u4E0A\u9650",
+        minimum: 0,
+        maximum: 10,
+        description: "\u5355\u6B21\u56FA\u5B9A 1 \u679A\uFF0C\u9ED8\u8BA4\u6BCF\u5929\u6700\u591A 2 \u679A\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.engage.minIntervalSec": {
+        type: "integer",
+        title: "\u8F7B\u4E92\u52A8\u6700\u5C0F\u95F4\u9694\uFF08\u79D2\uFF09",
+        minimum: 3,
+        maximum: 600,
+        description: "\u4E24\u6B21\u70B9\u8D5E/\u6536\u85CF/\u6295\u5E01\u4E4B\u95F4\u81F3\u5C11\u9694\u51E0\u79D2\uFF0C\u9632\u89E6\u53D1\u98CE\u63A7\u3002",
+        "x-hot": true
+      },
       /* -------------------------------------------------- 4. 闲逛 */
       "worlds.bili-watch.roaming.enabled": {
         type: "boolean",
@@ -348,6 +411,26 @@ var BILI_WATCH_CONFIG_GROUP = {
         title: "\u6BCF\u65E5\u6700\u591A @ \u51E0\u6B21",
         minimum: 0,
         maximum: 30,
+        "x-hot": true
+      },
+      "worlds.bili-watch.focus.notifyLive": {
+        type: "boolean",
+        title: "\u5173\u6CE8\u4E3B\u64AD\u5F00\u64AD\u63D0\u9192",
+        description: "\u9ED8\u8BA4\u5173\u3002\u6253\u5F00\u540E\u4F1A\u5B9A\u65F6\u68C0\u67E5\u4E0B\u9762\u4E3B\u64AD\u662F\u5426\u5F00\u64AD\uFF0C\u65B0\u5F00\u64AD\u65F6\u63A8\u4E00\u6761 bili.live \u63D0\u9192\uFF08\u9075\u5B88\u7761\u7720\u65F6\u95F4\u6BB5\uFF0C\u540C\u4E00\u573A\u4E0D\u91CD\u63A8\uFF09\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.focus.liveUids": {
+        type: "string",
+        title: "\u5F00\u64AD\u63D0\u9192\u7684\u4E3B\u64AD UID \u5217\u8868",
+        description: "\u652F\u6301\u591A\u4E2A UID\uFF08\u9017\u53F7\u6216\u7A7A\u683C\u5206\u9694\uFF09\uFF1B\u7559\u7A7A\u9ED8\u8BA4\u76D1\u63A7\u4E0A\u9762\u300C\u7279\u522B\u5173\u6CE8\u300D\u586B\u7684\u90A3\u4E2A UID\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.focus.livePollSec": {
+        type: "integer",
+        title: "\u5F00\u64AD\u68C0\u6D4B\u95F4\u9694\uFF08\u79D2\uFF09",
+        minimum: 60,
+        maximum: 3600,
+        description: "\u9ED8\u8BA4 180 \u79D2\u68C0\u67E5\u4E00\u6B21\u3002",
         "x-hot": true
       },
       "worlds.bili-watch.focus.autoReplyNewComments": {
@@ -712,7 +795,10 @@ var BILI_WATCH_DEFAULTS = {
     replyExistingComments: false,
     autoReplyIntervalMinutes: 30,
     allowMentions: false,
-    maxDailyMentions: 3
+    maxDailyMentions: 3,
+    notifyLive: false,
+    liveUids: "",
+    livePollSec: 180
   },
   // 推荐给主人：默认关。清单只是参考，次数单独一本账。
   recommend: {
@@ -746,6 +832,18 @@ var BILI_WATCH_DEFAULTS = {
     // 默认关：先让她自己决定要不要按时间丢。
     dropStaleReplies: false,
     staleReplyHours: 24
+  },
+  // 轻互动默认关；投币再加一道独立开关（默认关）
+  engage: {
+    enabled: false,
+    allowLike: true,
+    allowFav: true,
+    allowCommentLike: true,
+    allowCoin: false,
+    maxDailyLikes: 30,
+    maxDailyFavs: 10,
+    maxDailyCoins: 2,
+    minIntervalSec: 15
   },
   monitor: { enabled: true, intervalSec: 60 },
   // 默认关。开了以后 23:30 到 08:00 不推闲逛机会和评论回复，私信照常。
@@ -1234,6 +1332,7 @@ function sectionOf(path) {
   if (key === "enabled" || key === "cookieSecret") return "login";
   if (key.startsWith("read.") || key.startsWith("media.") || key.startsWith("asr.")) return "read";
   if (key.startsWith("monitor.") || key.startsWith("posting.")) return "social";
+  if (key.startsWith("engage.")) return "engage";
   if (key.startsWith("roaming.")) return "roam";
   if (key.startsWith("focus.")) return "focus";
   if (key.startsWith("recommend.")) return "recommend";
@@ -1289,6 +1388,7 @@ function mountSettings(ctx) {
   const defs = [
     ["read", "\u770B\u89C6\u9891", "\u6E05\u6670\u5EA6\u3001\u51FA\u56FE\u9884\u7B97\u3001\u6CA1\u6709\u5B57\u5E55\u65F6\u7684\u8BED\u97F3\u8BC6\u522B\u3002", false],
     ["social", "\u793E\u4EA4\u53D1\u8A00", "\u76D1\u542C\u901A\u77E5\u3001\u53D1\u8BC4\u5F00\u5173\uFF0C\u4EE5\u53CA\u4E24\u6761\u8BC4\u8BBA\u4E4B\u95F4\u7684\u6700\u5C0F\u95F4\u9694\u3002", false],
+    ["engage", "\u8F7B\u4E92\u52A8\uFF08\u70B9\u8D5E/\u6536\u85CF/\u6295\u5E01\uFF09", "\u4E0D\u60F3\u786C\u618B\u8BC4\u8BBA\u65F6\u987A\u624B\u70B9\u4E2A\u8D5E\u3001\u6536\u4E2A\u85CF\u6216\u6295 1 \u5E01\u3002\u9ED8\u8BA4\u5173\u95ED\uFF0C\u5E26\u72EC\u7ACB\u6BCF\u65E5\u4E0A\u9650\u3002", false],
     ["roam", "\u95F2\u901B\uFF08\u81EA\u5DF1\u53BB\u770B\uFF09", "\u56DB\u6863\u9884\u8BBE + \u9010\u9879\u5FAE\u8C03\u3002\u5173\u7740\u7684\u65F6\u5019\u5B83\u4E0D\u4F1A\u81EA\u5DF1\u53BB\u770B\u3002", false],
     ["focus", "\u7279\u522B\u5173\u6CE8", "\u67D0\u4E2A UP \u4E3B\u7684\u65B0\u4F5C\u54C1\uFF0C\u4EE5\u53CA\u4ED6\u4F5C\u54C1\u4E0B\u503C\u5F97\u63A5\u7684\u8BC4\u8BBA\u3002", false],
     ["recommend", "\u63A8\u8350\u7ED9\u6211", "\u9C7C\u770B\u5230\u4F60\u559C\u6B22\u7684\u89C6\u9891\u65F6\u5728\u8BC4\u8BBA\u533A @ \u4F60\u3002\u6E05\u5355\u53EA\u662F\u53C2\u8003\uFF0C\u6B21\u6570\u5355\u72EC\u7B97\u3002", false],
@@ -1525,6 +1625,8 @@ function galleryBlock(ctx, query) {
           box.append(el("div", "\u8FD9\u4E00\u573A\u6CA1\u7559\u56FE\uFF08\u966A\u770B/\u9605\u8BFB\u65F6\u624D\u4F1A\u6709\uFF09\u3002", "bw-muted"));
           return;
         }
+        const snaps = r.items.filter((i) => i.kind === "snap");
+        let onlySnap = false;
         const grid = el("div", null, "bw-gallery-grid");
         const io = typeof IntersectionObserver === "function" ? new IntersectionObserver(
           (entries) => {
@@ -1545,19 +1647,46 @@ function galleryBlock(ctx, query) {
           },
           { rootMargin: "240px" }
         ) : null;
-        for (const item of r.items) {
-          const cell = el("button", null, "bw-thumb");
-          cell.dataset.id = item.id;
-          cell.dataset.label = `${item.label} \xB7 ${when(item.at)}`;
-          cell.title = cell.dataset.label;
-          cell.append(el("span", `${item.label}`, "bw-thumb-label"));
-          cell.addEventListener(
-            "click",
-            () => void openImage(ctx, item.id, `${item.label} \xB7 ${when(item.at)}`)
-          );
-          grid.append(cell);
-          io?.observe(cell);
+        const renderCells = () => {
+          grid.textContent = "";
+          const visible = onlySnap ? snaps : r.items;
+          for (const item of visible) {
+            const isSnap = item.kind === "snap";
+            const cell = el("button", null, isSnap ? "bw-thumb bw-thumb-snap" : "bw-thumb");
+            cell.dataset.id = item.id;
+            const fullCaption = item.caption ? `${item.label} \u2014 ${item.caption} \xB7 ${when(item.at)}` : `${item.label} \xB7 ${when(item.at)}`;
+            cell.dataset.label = fullCaption;
+            cell.title = fullCaption;
+            if (isSnap) cell.append(el("span", "\u540D\u573A\u9762", "bw-thumb-badge"));
+            cell.append(el("span", item.caption ? `${item.label} \xB7 ${short(item.caption, 24)}` : `${item.label}`, "bw-thumb-label"));
+            cell.addEventListener(
+              "click",
+              () => void openImage(ctx, item.id, fullCaption)
+            );
+            grid.append(cell);
+            io?.observe(cell);
+          }
+        };
+        if (snaps.length) {
+          const bar = el("div", null, "bw-gallery-bar");
+          const bAll = el("button", `\u5168\u90E8 (${r.items.length})`, "bw-chip is-on");
+          const bSnap = el("button", `\u53EA\u770B\u540D\u573A\u9762 (${snaps.length})`, "bw-chip");
+          bAll.addEventListener("click", () => {
+            onlySnap = false;
+            bAll.classList.add("is-on");
+            bSnap.classList.remove("is-on");
+            renderCells();
+          });
+          bSnap.addEventListener("click", () => {
+            onlySnap = true;
+            bSnap.classList.add("is-on");
+            bAll.classList.remove("is-on");
+            renderCells();
+          });
+          bar.append(bAll, bSnap);
+          box.append(bar);
         }
+        renderCells();
         box.append(grid);
         if (r.total > r.items.length) {
           box.append(
@@ -1806,17 +1935,154 @@ function mountWatches(ctx) {
   void load();
   ctx.interval(() => void load(), 6e4);
 }
+function mountDigest(ctx) {
+  const root = ctx.root;
+  root.classList.add("bw-desk", "bw-digest");
+  root.append(
+    el("p", "\u7EAF\u672C\u5730\u51B2\u6D6A\u4E0E\u53E3\u5473\u7EDF\u8BA1\uFF0C\u4E0D\u6D88\u8017\u989D\u5916 B \u7AD9\u63A5\u53E3\uFF1B\u542B\u5F85\u770B\u5C0F\u672C\u672C\u4E0E\u540D\u573A\u9762\u6293\u62CD\u3002", "bw-summary")
+  );
+  let days = 7;
+  const bar = el("div", null, "bw-digest-bar");
+  const btns = [
+    [7, el("button", "\u8FD1 7 \u5929", "bw-chip is-on")],
+    [30, el("button", "\u8FD1 30 \u5929", "bw-chip")],
+    [0, el("button", "\u5168\u90E8", "bw-chip")]
+  ];
+  for (const [d, b] of btns) {
+    b.addEventListener("click", () => {
+      days = d;
+      for (const [dd, bb] of btns) bb.classList.toggle("is-on", dd === d);
+      void load();
+    });
+    bar.append(b);
+  }
+  const btnRefresh = el("button", "\u5237\u65B0", "bw-chip");
+  btnRefresh.addEventListener("click", () => void load());
+  bar.append(btnRefresh);
+  root.append(bar);
+  const body = el("div", null, "bw-digest-body");
+  root.append(body);
+  const statCard = (label, value, sub) => {
+    const c = el("div", null, "bw-stat");
+    c.append(el("div", value, "bw-stat-val"), el("div", label, "bw-stat-lbl"));
+    if (sub) c.append(el("div", sub, "bw-muted"));
+    return c;
+  };
+  async function load() {
+    try {
+      const d = await ctx.invoke("digest", [{ days }]);
+      body.textContent = "";
+      const grid = el("div", null, "bw-stat-grid");
+      const totalEngage = d.engage.likeVideo + d.engage.likeComment + d.engage.favVideo + d.engage.coinVideo;
+      grid.append(
+        statCard("\u95F2\u901B\u8F6E\u6B21", `${d.roams.rounds}`, `\u5B8C\u6210 ${d.roams.finished} \xB7 \u8BFB\u7247 ${d.roams.videosRead}`),
+        statCard("\u516C\u5F00\u53D1\u8A00", `${d.comments.total}`, `\u56DE\u590D ${d.comments.replies} \xB7 \u4E3B\u52A8 ${d.comments.proactive}`),
+        statCard(
+          "\u8F7B\u4E92\u52A8",
+          `${totalEngage}`,
+          `\u8D5E ${d.engage.likeVideo + d.engage.likeComment} \xB7 \u85CF ${d.engage.favVideo} \xB7 \u5E01 ${d.engage.coinVideo}`
+        ),
+        statCard("\u966A\u770B\u65F6\u957F", `${d.watch.totalMinutes} \u5206`, `${d.watch.sessions} \u573A \xB7 \u540D\u573A\u9762 ${d.watch.snaps}`)
+      );
+      body.append(grid);
+      const upSec = el("section", null, "bw-digest-sec");
+      upSec.append(el("h3", "\u5E38\u770B UP \u4E3B", "bw-digest-h"));
+      if (!d.topAuthors.length) {
+        upSec.append(el("div", "\u8FD9\u4E00\u6BB5\u65F6\u95F4\u91CC\u8FD8\u6CA1\u6709\u8DB3\u591F\u7684\u4F5C\u54C1\u8BB0\u5F55\u3002", "bw-muted"));
+      } else {
+        const chips = el("div", null, "bw-digest-chips");
+        for (const a of d.topAuthors) {
+          chips.append(el("span", `${a.name} \xD7 ${a.count}`, "bw-tag"));
+        }
+        upSec.append(chips);
+      }
+      body.append(upSec);
+      const wlSec = el("section", null, "bw-digest-sec");
+      wlSec.append(
+        el(
+          "h3",
+          `\u5F85\u770B\u5C0F\u672C\u672C\uFF08\u5F85\u770B ${d.watchlist.todo} / \u5DF2\u770B ${d.watchlist.done}\uFF09`,
+          "bw-digest-h"
+        )
+      );
+      if (!d.watchlist.items.length) {
+        wlSec.append(el("div", "\u5C0F\u672C\u672C\u8FD8\u662F\u7A7A\u7684\u3002\u6CA1\u770B\u5B8C\u7684\u957F\u89C6\u9891\u53EF\u4EE5\u8BA9\u5979\u8BB0\u4E0B\u6765\u3002", "bw-muted"));
+      } else {
+        const list = el("div", null, "bw-wl-list");
+        for (const it of d.watchlist.items) {
+          const row = el("div", null, "bw-wl-row");
+          const left = el("div", null, "bw-wl-main");
+          left.append(
+            tag(it.status === "done" ? "\u5DF2\u770B" : "\u5F85\u770B", it.status === "done" ? "ok" : "pending")
+          );
+          const link = el("a", it.title || it.bvid);
+          link.href = `https://www.bilibili.com/video/${it.bvid}/`;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          left.append(link);
+          const metaParts = [
+            it.author ? it.author : "",
+            it.part && it.part > 1 ? `P${it.part}` : "",
+            it.atSec ? `\u770B\u5230 ${Math.floor(it.atSec / 60)}:${String(it.atSec % 60).padStart(2, "0")}` : "",
+            it.note ? it.note : ""
+          ].filter(Boolean);
+          if (metaParts.length) left.append(el("div", metaParts.join(" \xB7 "), "bw-muted"));
+          const del = el("button", "\u79FB\u9664", "bw-chip");
+          del.addEventListener("click", () => {
+            void ctx.invoke("watchlist-remove", [{ id: it.id }]).then(() => void load());
+          });
+          row.append(left, del);
+          list.append(row);
+        }
+        wlSec.append(list);
+      }
+      body.append(wlSec);
+      const snapSec = el("section", null, "bw-digest-sec");
+      snapSec.append(el("h3", `\u540D\u573A\u9762\u7CBE\u9009\uFF08${d.recentSnaps.length}\uFF09`, "bw-digest-h"));
+      if (!d.recentSnaps.length) {
+        snapSec.append(el("div", "\u8FD8\u6CA1\u6709\u540D\u573A\u9762\u6293\u62CD\u3002\u966A\u770B\u65F6\u558A\u5979 snap \u4E00\u5F20\u5C31\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002", "bw-muted"));
+      } else {
+        const sGrid = el("div", null, "bw-gallery-grid");
+        for (const s of d.recentSnaps) {
+          const cell = el("button", null, "bw-thumb bw-thumb-snap");
+          const cap = s.caption ? `${s.label} \u2014 ${s.caption} \xB7 ${when(s.at)}` : `${s.label} \xB7 ${when(s.at)}`;
+          cell.title = cap;
+          cell.append(el("span", "\u540D\u573A\u9762", "bw-thumb-badge"));
+          cell.append(el("span", s.caption ? short(s.caption, 28) : s.label, "bw-thumb-label"));
+          cell.addEventListener("click", () => void openImage(ctx, s.id, cap));
+          void ctx.invoke("gallery-image", [{ id: s.id }]).then((img) => {
+            if (!img?.dataUrl) return;
+            const im = document.createElement("img");
+            im.src = img.dataUrl;
+            im.alt = cap;
+            cell.prepend(im);
+          });
+          sGrid.append(cell);
+        }
+        snapSec.append(sGrid);
+      }
+      body.append(snapSec);
+    } catch (error) {
+      body.textContent = "";
+      body.append(el("div", `\u8BFB\u53D6\u51B2\u6D6A\u5C0F\u7ED3\u5931\u8D25\uFF1A${error.message}`, "bw-empty"));
+    }
+  }
+  void load();
+  ctx.interval(() => void load(), 6e4);
+}
 var client_default = {
   panels: {
     desk: { mount: mountDesk },
     settings: { mount: mountSettings },
     roams: { mount: mountRoams },
-    watches: { mount: mountWatches }
+    watches: { mount: mountWatches },
+    digest: { mount: mountDigest }
   }
 };
 export {
   client_default as default,
   mountDesk,
+  mountDigest,
   mountRoams,
   mountSettings,
   mountWatches
