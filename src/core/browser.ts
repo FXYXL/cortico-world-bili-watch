@@ -643,6 +643,134 @@ export class BilibiliBrowserSender {
   ): Promise<SendReceipt> {
     return (await this.run(target, text, signal, expectedAccountId, dynamicUrl)) as SendReceipt;
   }
+
+  /**
+   * 真实浏览器模拟投币（固定投 1 枚硬币）。
+   *
+   * 点击官方视频页的投币按钮 → 选 1 枚硬币 → 点确定，完全走网页端真实请求与风控上下文，
+   * 用来绕开纯 HTTP 接口 `coin/add` 频发的 `-403 账号异常` 拦截。
+   */
+  async coinVideo(
+    aid: string,
+    opts: { bvid?: string; withLike?: boolean; signal?: AbortSignal; expectedAccountId?: string } = {},
+  ): Promise<{ already: boolean }> {
+    if (this.loginOpen)
+      throw new BiliError('B站官网登录窗口尚待确认，请先完成或关闭登录。', 'auth');
+    if (this.busy)
+      throw new BiliError('网页正在处理另一项操作，请稍后再试；本次未投币。', 'rejected');
+    const cleanAid = numericId(aid);
+    const cleanBv = opts.bvid && /^BV[0-9A-Za-z]{10}$/.test(opts.bvid) ? opts.bvid : '';
+    const videoUrl = cleanBv
+      ? `${ORIGIN}/video/${cleanBv}/?autoplay=0`
+      : `${ORIGIN}/video/av${cleanAid}/?autoplay=0`;
+
+    this.busy = true;
+    const combined = AbortSignal.any([
+      this.controller.signal,
+      ...(opts.signal ? [opts.signal] : []),
+      AbortSignal.timeout(55_000),
+    ]);
+    const abort = () => {
+      void this.context?.close().catch(() => {});
+    };
+    combined.addEventListener('abort', abort, { once: true });
+
+    let stage = '浏览器启动与登录核验';
+    try {
+      const { page } = await this.open(combined, opts.expectedAccountId);
+      stage = '打开视频页面';
+      await page.goto(videoUrl, { waitUntil: 'domcontentloaded', timeout: 25_000 });
+
+      stage = '定位投币按钮';
+      const coinBtn = page
+        .locator('.video-coin.video-toolbar-left-item, .video-coin-info, .toolbar-left-item-wrap .video-coin')
+        .first();
+      await coinBtn.waitFor({ state: 'visible', timeout: 18_000 });
+
+      // 已经点亮（已投过）直接幂等返回
+      const alreadyLit = await coinBtn
+        .evaluate((el) => el.classList.contains('on') || Boolean(el.closest('.on')))
+        .catch(() => false);
+      if (alreadyLit) return { already: true };
+
+      // 开始等待真实 coin/add 响应
+      const respPromise = page
+        .waitForResponse(
+          (res) =>
+            res.url().includes('/x/web-interface/coin/add') &&
+            res.request().method() === 'POST',
+          { timeout: 15_000 },
+        )
+        .catch(() => null);
+
+      stage = '打开投币弹窗';
+      await coinBtn.click();
+
+      const dialog = page.locator('.coin-operated-m-exp, .coin-operated-m, .bili-dialog-bomb').first();
+      await dialog.waitFor({ state: 'visible', timeout: 10_000 });
+
+      // 显式选择「1 个硬币」（防止默认选中 2 币）
+      const oneCoin = dialog.locator('.mc-box.left-con, .mc-box').first();
+      if (await oneCoin.count()) {
+        await oneCoin.click().catch(() => {});
+      }
+
+      // 同步「同时点赞」勾选框状态
+      const likeCheck = dialog.locator('.like-checkbox input[type="checkbox"], input[type="checkbox"]').first();
+      if (await likeCheck.count()) {
+        const wantLike = opts.withLike !== false;
+        const checked = await likeCheck.isChecked().catch(() => true);
+        if (checked !== wantLike) {
+          await dialog.locator('.like-checkbox, label').first().click().catch(() => {});
+        }
+      }
+
+      stage = '点击确定投币';
+      const confirmBtn = dialog.locator('.bi-btn, button:has-text("确定")').first();
+      await confirmBtn.waitFor({ state: 'visible', timeout: 8_000 });
+      await confirmBtn.click();
+
+      stage = '等待投币回执';
+      const resp = await respPromise;
+      if (!resp) {
+        // 没截到响应时检查一下按钮是否已点亮（或弹了风控验证）
+        await page.waitForTimeout(800);
+        const nowLit = await coinBtn
+          .evaluate((el) => el.classList.contains('on') || Boolean(el.closest('.on')))
+          .catch(() => false);
+        if (nowLit) return { already: false };
+        throw new BiliError('网页投币未收到确认回执（可能弹出了验证或页面超时），请勿立即重试。', 'network');
+      }
+
+      const text = await resp.text().catch(() => '');
+      let data: any = {};
+      try {
+        data = parsePlatformJson(text);
+      } catch {
+        throw new BiliError(`网页投币返回异常响应（HTTP ${resp.status()}）。`, 'network');
+      }
+
+      const code = Number(data?.code ?? -1);
+      if (code === 0) return { already: false };
+      if (code === 34005) return { already: true };
+      const msg = String(data?.message ?? '投币未获准').slice(0, 120);
+      throw new BiliError(
+        `网页投币返回 ${code}：${msg}`,
+        [-101, -111].includes(code) ? 'auth' : [-352, -403, -412].includes(code) ? 'rate' : 'rejected',
+      );
+    } catch (e) {
+      if (e instanceof BiliError) throw e;
+      throw new BiliError(
+        `浏览器投币在「${stage}」失败：${(e as Error)?.message?.slice(0, 120) || '未知错误'}`,
+        'network',
+      );
+    } finally {
+      combined.removeEventListener('abort', abort);
+      await this.context?.close().catch(() => {});
+      this.context = undefined;
+      this.busy = false;
+    }
+  }
   private async run(
     target: CommentTarget,
     text?: string,

@@ -6,7 +6,13 @@ import test from 'node:test';
 
 import { BILI_WATCH_DEFAULTS, mergeConfig } from '../src/config.ts';
 import { BiliClient, isBiliInput, parseLiveRoomId } from '../src/core/client.ts';
-import { detectNewlyLive, fetchLiveStatuses, parseLiveUidList } from '../src/core/live.ts';
+import {
+  detectNewlyLive,
+  fetchLiveDanmakuHistory,
+  fetchLiveStatuses,
+  parseLiveUidList,
+  resolveRealRoomId,
+} from '../src/core/live.ts';
 import { SocialStore } from '../src/social/store.ts';
 
 test('parseLiveRoomId 与 parseLiveUidList 识别直播间和主播 UID 列表', () => {
@@ -114,4 +120,41 @@ test('fetchLiveStatuses 批量解析开播状态，detectNewlyLive 同一场不�
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('resolveRealRoomId 解析短房号，fetchLiveDanmakuHistory 提取并去重直播弹幕', async () => {
+  const client = new BiliClient({
+    cookie: () => '',
+    fetcher: (async (url: string | URL) => {
+      const href = String(url);
+      if (href.includes('/room/v1/Room/room_init')) {
+        return new Response(JSON.stringify({ code: 0, data: { room_id: 22637261, short_id: 6 } }));
+      }
+      if (href.includes('/xlive/web-room/v1/dM/gethistory')) {
+        assert.ok(href.includes('roomid=22637261'));
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              room: [
+                { id_str: 'dm-1', nickname: '观众甲', text: '哈哈哈穿模了', timeline: '2026-11-29 13:28:01' },
+                { id_str: 'dm-1', nickname: '观众甲', text: '哈哈哈穿模了', timeline: '2026-11-29 13:28:01' },
+                { id_str: 'dm-2', user: { base: { name: '观众乙' } }, text: '66666', timeline: '2026-11-29 13:28:05' },
+              ],
+            },
+          }),
+        );
+      }
+      throw new Error(`unexpected ${href}`);
+    }) as typeof fetch,
+  });
+
+  const realId = await resolveRealRoomId(client, '6');
+  assert.equal(realId, '22637261');
+
+  const dms = await fetchLiveDanmakuHistory(client, realId);
+  assert.equal(dms.length, 2);
+  assert.equal(dms[0].author, '观众甲');
+  assert.equal(dms[0].content, '哈哈哈穿模了');
+  assert.equal(dms[1].author, '观众乙');
 });

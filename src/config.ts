@@ -240,6 +240,8 @@ export interface EngageConfig {
   allowCommentLike: boolean;
   /** 允许给视频投币（单次固定 1 币）。**单独默认关**。 */
   allowCoin: boolean;
+  /** 投币通道：`browser` 走真实浏览器点击投币按钮（防 -403 风控，默认）；`api` 直接调接口；`auto` 先试接口遇 -403 自动转浏览器。 */
+  coinTransport: 'browser' | 'api' | 'auto';
   /** 视频点赞 + 评论点赞每日合计上限。 */
   maxDailyLikes: number;
   /** 每日收藏上限。 */
@@ -467,6 +469,7 @@ export const BILI_WATCH_DEFAULTS: BiliWatchConfig = {
     allowFav: true,
     allowCommentLike: true,
     allowCoin: false,
+    coinTransport: 'browser',
     maxDailyLikes: 30,
     maxDailyFavs: 10,
     maxDailyCoins: 2,

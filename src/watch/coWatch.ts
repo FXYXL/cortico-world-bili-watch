@@ -81,13 +81,17 @@ export interface CoWatchOptions {
    * 通知 world 重新拉一遍字幕 —— 否则她看的是新画面、配的是旧字幕。
    */
   onVideoChanged?: (video: VideoInfo) => void;
-  /**
-   * 窗口/浏览器自己没了（不是 exit）。
+  /** 窗口/浏览器自己没了（不是 exit）。
    *
    * world 用它把这一场陪看收尾 —— 真机 13:12 那次就是这样断的，exit 根本没调到；
    * 不收尾的话那场记录就永远停在"进行中"。
    */
   onClosed?: (reason: 'gone') => void;
+  /**
+   * 直播间实时弹幕拉取（HTTP 官方 gethistory 主路，跨 iframe/活动皮肤通吃）。
+   * 失败时静默返回空数组，不影响看画面。
+   */
+  fetchLiveDanmaku?: (roomId: string) => Promise<Array<{ id: string; author: string; content: string }>>;
   log: (msg: string) => void;
 }
 
@@ -147,6 +151,10 @@ export class CoWatch {
   /** 当前陪看模式：vod 点播视频 / live 直播间。 */
   private watchMode: 'vod' | 'live' = 'vod';
   private liveRoom: LiveRoomInfo | null = null;
+  /** 直播间实时弹幕缓冲（HTTP 主路每 5 秒去重入队，出观察帧时和 DOM 辅路合并消费）。 */
+  private liveDmTimer: ReturnType<typeof setInterval> | null = null;
+  private liveDmBuf: Array<{ author: string; content: string }> = [];
+  private seenLiveDmIds = new Set<string>();
 
   private captureTimer: ReturnType<typeof setInterval> | null = null;
   private observeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -256,10 +264,14 @@ export class CoWatch {
         this.danmaku.clear();
         const room = await this.browser.openLive(liveRoomId);
         this.liveRoom = room;
+        this.liveDmBuf = [];
+        this.seenLiveDmIds.clear();
         this.state = 'watching';
         this.startedAt = Date.now();
         this.autoPaused = false;
         this.startObserving();
+        // 立刻拉一次历史弹幕暖场，同时把已有 ID 写入去重表
+        void this.pollLiveDanmaku(true);
         return {
           title: room.title,
           duration: 0,
@@ -337,7 +349,7 @@ export class CoWatch {
     const isLive = this.watchMode === 'live';
     const t = isLive ? Math.max(0, (Date.now() - this.startedAt) / 1000) : shot.t;
     const sub = isLive ? [] : subtitlesBetween(this.subtitle, t - 3, t + 3).slice(0, 4);
-    const liveDm = isLive ? await this.browser.drainLiveDanmaku() : [];
+    const liveDm = isLive ? await this.collectLiveDanmaku() : [];
     const dm = isLive ? [] : this.danmaku.between(t - 2, t + 2);
     const title = isLive ? this.liveRoom?.title || '直播间' : this.info?.title || '视频';
     const lines = [
@@ -417,6 +429,8 @@ export class CoWatch {
     this.state = 'off';
     this.watchMode = 'vod';
     this.liveRoom = null;
+    this.liveDmBuf = [];
+    this.seenLiveDmIds.clear();
     this.info = null;
     this.subtitle = [];
     this.subtitleLabel = '';
@@ -485,15 +499,66 @@ export class CoWatch {
       void this.capture();
     }, period);
     this.captureTimer.unref?.();
+    if (this.watchMode === 'live' && this.o.fetchLiveDanmaku) {
+      this.liveDmTimer = setInterval(() => {
+        void this.pollLiveDanmaku(false);
+      }, 5000);
+      this.liveDmTimer.unref?.();
+    }
     this.armObservation();
   }
 
   private stopTimers(): void {
     if (this.captureTimer) clearInterval(this.captureTimer);
     this.captureTimer = null;
+    if (this.liveDmTimer) clearInterval(this.liveDmTimer);
+    this.liveDmTimer = null;
     if (this.observeTimer) clearTimeout(this.observeTimer);
     this.observeTimer = null;
     this.observeQueued = false;
+  }
+
+  /** HTTP 主路拉取直播间新弹幕，去重压入缓冲队列。 */
+  private async pollLiveDanmaku(initial = false): Promise<void> {
+    if (this.watchMode !== 'live' || !this.liveRoom || !this.o.fetchLiveDanmaku) return;
+    try {
+      const list = await this.o.fetchLiveDanmaku(this.liveRoom.roomId);
+      const fresh: Array<{ author: string; content: string }> = [];
+      for (const item of list) {
+        if (!item?.id || !item.content || this.seenLiveDmIds.has(item.id)) continue;
+        this.seenLiveDmIds.add(item.id);
+        fresh.push({ author: item.author, content: item.content });
+      }
+      if (this.seenLiveDmIds.size > 600) {
+        const keep = [...this.seenLiveDmIds].slice(-350);
+        this.seenLiveDmIds = new Set(keep);
+      }
+      // 首次进房间只留最近 5 条暖场，避免历史积压刷屏
+      const toAdd = initial ? fresh.slice(-5) : fresh;
+      if (toAdd.length) {
+        this.liveDmBuf.push(...toAdd);
+        if (this.liveDmBuf.length > 120) this.liveDmBuf.splice(0, this.liveDmBuf.length - 120);
+      }
+    } catch {
+      /* 弹幕拉取失败静默降级到 DOM 辅路 */
+    }
+  }
+
+  /** 合并 HTTP 主路与页面 DOM 辅路的实时弹幕并去重。 */
+  private async collectLiveDanmaku(): Promise<Array<{ author: string; content: string }>> {
+    await this.pollLiveDanmaku(false);
+    const httpItems = this.liveDmBuf.splice(0, this.liveDmBuf.length);
+    const domItems = await this.browser.drainLiveDanmaku().catch(() => []);
+    const merged = [...httpItems, ...domItems.map((d) => ({ author: d.author, content: d.content }))];
+    const out: Array<{ author: string; content: string }> = [];
+    const seen = new Set<string>();
+    for (const d of merged) {
+      const key = `${d.author}|${d.content}`;
+      if (!d.content || seen.has(key)) continue;
+      seen.add(key);
+      out.push(d);
+    }
+    return out;
   }
 
   private assertOpen(): void {
@@ -791,39 +856,34 @@ export class CoWatch {
       const entered = v.chapters.filter((c) => c.from > t0 && c.from <= t1);
       if (entered.length) lines.push(`进入章节：${entered.map((c) => `${clock(c.from)}「${c.title}」`).join('、')}`);
     }
-    const cells = cellSpans(chosen.map((c) => c.t), t0).map((span) => ({
-      ...span,
-      subtitles: subtitlesBetween(this.subtitle, span.from, span.to)
-        .slice(0, 2)
-        .map((l) => l.content.trim())
-        .filter(Boolean),
-      danmaku: this.danmaku.size ? this.danmaku.between(span.from, span.to).length : null,
-    }));
-    if (this.subtitleAuto) {
-      // 必须说清：不标的话模型会把粤语歌的机器转写当原话引用，主人一眼看出在瞎编
-      lines.push(
-        '字幕来源：**B站自动识别（AI）**，不是 UP 写的。方言/歌曲/专业词常大幅失真 —— ' +
-          '只当猜主题用，别当台词原话引用。\n' +
-          '**画面里本来就有硬字幕时，以画面里那几个字为准**（那是作者打的，准）；' +
-          '两者打架时信画面，不要信这一行文本。',
-      );
+    if (!isLive) {
+      const cells = cellSpans(chosen.map((c) => c.t), t0).map((span) => ({
+        ...span,
+        subtitles: subtitlesBetween(this.subtitle, span.from, span.to)
+          .slice(0, 2)
+          .map((l) => l.content.trim())
+          .filter(Boolean),
+        danmaku: this.danmaku.size ? this.danmaku.between(span.from, span.to).length : null,
+      }));
+      if (this.subtitleAuto) {
+        // 必须说清：不标的话模型会把粤语歌的机器转写当原话引用，主人一眼看出在瞎编
+        lines.push(
+          '字幕来源：**B站自动识别（AI）**，不是 UP 写的。方言/歌曲/专业词常大幅失真 —— ' +
+            '只当猜主题用，别当台词原话引用。\n' +
+            '**画面里本来就有硬字幕时，以画面里那几个字为准**（那是作者打的，准）；' +
+            '两者打架时信画面，不要信这一行文本。',
+        );
+      }
+      const board = renderStoryboard(cells, { fmt: clock, subtitleData: this.subtitle.length > 0 });
+      if (board) lines.push(board);
     }
-    const board = renderStoryboard(cells, { fmt: clock, subtitleData: this.subtitle.length > 0 });
-    if (board) lines.push(board);
     if (isLive) {
-      const liveDm = await this.browser.drainLiveDanmaku();
+      const liveDm = await this.collectLiveDanmaku();
       if (liveDm.length) {
-        const deduped: string[] = [];
-        const seen = new Set<string>();
-        for (const d of liveDm) {
-          const line = d.author ? `${d.author}：${d.content}` : d.content;
-          if (!seen.has(d.content)) {
-            seen.add(d.content);
-            deduped.push(line);
-          }
-        }
-        const picked = deduped.slice(-12);
-        lines.push(`实时弹幕（近一段 ${liveDm.length} 条，摘 ${picked.length} 条）：${picked.join('；')}`);
+        const picked = liveDm.slice(-15).map((d) => (d.author ? `${d.author}：${d.content}` : d.content));
+        lines.push(`实时直播弹幕（本段新增 ${liveDm.length} 条，摘 ${picked.length} 条）：${picked.join('；')}`);
+      } else {
+        lines.push('实时直播弹幕：这一段暂无新弹幕。');
       }
     } else {
       const dm = this.danmaku.between(t0, t1);

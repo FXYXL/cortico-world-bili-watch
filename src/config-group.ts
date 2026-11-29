@@ -299,6 +299,15 @@ export const BILI_WATCH_CONFIG_GROUP: ConfigGroup = {
         description: '单独开关，默认关。硬币不可撤回，打开前请确认每日上限。',
         'x-hot': true,
       },
+      'worlds.bili-watch.engage.coinTransport': {
+        type: 'string',
+        title: '投币方式',
+        enum: ['browser', 'auto', 'api'],
+        description:
+          'browser = 用真实 Chrome/Edge 打开视频页点投币按钮（默认，能避开 API -403 风控）；' +
+          'auto = 先试接口，遇 -403 自动转浏览器；api = 仅走接口。',
+        'x-hot': true,
+      },
       'worlds.bili-watch.engage.maxDailyLikes': {
         type: 'integer',
         title: '每日点赞上限（视频+评论合计）',

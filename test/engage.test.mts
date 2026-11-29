@@ -15,6 +15,7 @@ test('mergeConfig 默认关闭轻互动与投币，并逐键补齐嵌套默认�
   const merged = mergeConfig({ engage: { enabled: true } as any });
   assert.equal(merged.engage.enabled, true);
   assert.equal(merged.engage.allowCoin, false);
+  assert.equal(merged.engage.coinTransport, 'browser');
   assert.equal(merged.engage.maxDailyLikes, 30);
   assert.equal(merged.engage.maxDailyCoins, 2);
 });

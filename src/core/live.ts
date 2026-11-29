@@ -20,6 +20,13 @@ export interface LiveRoomStatus {
   url: string;
 }
 
+export interface LiveChatMessage {
+  id: string;
+  author: string;
+  content: string;
+  timeline: string;
+}
+
 /** 解析逗号/空格分隔的主播 UID 列表；留空时回退到特别关注 UID。 */
 export function parseLiveUidList(liveUids: string | undefined, fallbackFocusUid?: string): string[] {
   const raw = String(liveUids ?? '').trim() || String(fallbackFocusUid ?? '').trim();
@@ -103,4 +110,69 @@ export function detectNewlyLive(
     }
   }
   return newlyLive;
+}
+
+/**
+ * 把短房号（如 6、545）解析为真实长房号。解析失败时回退原房号，不阻断看直播。
+ */
+export async function resolveRealRoomId(
+  client: BiliClient,
+  roomId: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const clean = String(roomId ?? '').trim();
+  if (!/^\d{1,12}$/.test(clean)) return clean;
+  try {
+    const d = await client.api(
+      '/room/v1/Room/room_init',
+      { id: clean },
+      signal,
+      { origin: LIVE_API, referer: `https://live.bilibili.com/${clean}`, withCookie: false },
+    );
+    const real = String(d?.room_id ?? '').trim();
+    return /^\d{1,12}$/.test(real) ? real : clean;
+  } catch {
+    return clean;
+  }
+}
+
+/**
+ * 拉取直播间最近一屏实时弹幕（`xlive/web-room/v1/dM/gethistory`）。
+ *
+ * 相比 DOM 监听：不受活动页 iframe / 前端改版影响；
+ * 相比自建 WebSocket：无需鉴权 token 与 brotli 解压，轻量稳定。
+ */
+export async function fetchLiveDanmakuHistory(
+  client: BiliClient,
+  roomId: string,
+  signal?: AbortSignal,
+): Promise<LiveChatMessage[]> {
+  const clean = String(roomId ?? '').trim();
+  if (!/^\d{1,12}$/.test(clean)) return [];
+  const d = await client.api(
+    '/xlive/web-room/v1/dM/gethistory',
+    { roomid: clean },
+    signal,
+    { origin: LIVE_API, referer: `https://live.bilibili.com/${clean}`, withCookie: false },
+  );
+  const rows: any[] = [
+    ...(Array.isArray(d?.room) ? d.room : []),
+    ...(Array.isArray(d?.admin) ? d.admin : []),
+  ];
+  const out: LiveChatMessage[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (!r || typeof r !== 'object') continue;
+    const content = String(r.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!content) continue;
+    const author = String(r.nickname ?? r.user?.base?.name ?? '').trim().slice(0, 32);
+    const timeline = String(r.timeline ?? '').trim();
+    const id =
+      String(r.id_str ?? '').trim() ||
+      `${timeline}|${String(r.uid ?? '')}|${author}|${content}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, author, content, timeline });
+  }
+  return out;
 }

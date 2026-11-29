@@ -257,6 +257,13 @@ var BILI_WATCH_CONFIG_GROUP = {
         description: "\u5355\u72EC\u5F00\u5173\uFF0C\u9ED8\u8BA4\u5173\u3002\u786C\u5E01\u4E0D\u53EF\u64A4\u56DE\uFF0C\u6253\u5F00\u524D\u8BF7\u786E\u8BA4\u6BCF\u65E5\u4E0A\u9650\u3002",
         "x-hot": true
       },
+      "worlds.bili-watch.engage.coinTransport": {
+        type: "string",
+        title: "\u6295\u5E01\u65B9\u5F0F",
+        enum: ["browser", "auto", "api"],
+        description: "browser = \u7528\u771F\u5B9E Chrome/Edge \u6253\u5F00\u89C6\u9891\u9875\u70B9\u6295\u5E01\u6309\u94AE\uFF08\u9ED8\u8BA4\uFF0C\u80FD\u907F\u5F00 API -403 \u98CE\u63A7\uFF09\uFF1Bauto = \u5148\u8BD5\u63A5\u53E3\uFF0C\u9047 -403 \u81EA\u52A8\u8F6C\u6D4F\u89C8\u5668\uFF1Bapi = \u4EC5\u8D70\u63A5\u53E3\u3002",
+        "x-hot": true
+      },
       "worlds.bili-watch.engage.maxDailyLikes": {
         type: "integer",
         title: "\u6BCF\u65E5\u70B9\u8D5E\u4E0A\u9650\uFF08\u89C6\u9891+\u8BC4\u8BBA\u5408\u8BA1\uFF09",
@@ -840,6 +847,7 @@ var BILI_WATCH_DEFAULTS = {
     allowFav: true,
     allowCommentLike: true,
     allowCoin: false,
+    coinTransport: "browser",
     maxDailyLikes: 30,
     maxDailyFavs: 10,
     maxDailyCoins: 2,

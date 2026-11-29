@@ -48,7 +48,13 @@ import {
   formatDiscoverList,
 } from './core/discover.ts';
 import { coinVideo, favVideo, likeComment, likeVideo } from './core/engage.ts';
-import { detectNewlyLive, fetchLiveStatuses, parseLiveUidList } from './core/live.ts';
+import {
+  detectNewlyLive,
+  fetchLiveDanmakuHistory,
+  fetchLiveStatuses,
+  parseLiveUidList,
+  resolveRealRoomId,
+} from './core/live.ts';
 import { sleepState as computeSleep } from './core/sleep.ts';
 import { danmakuOverview, DanmakuPool, spread as spreadList, type Danmaku } from './core/danmaku.ts';
 import { listDmSessions, readDmMessages, sendDm } from './core/dm.ts';
@@ -133,6 +139,8 @@ export class BiliWatchWorld implements World {
   private readonly danmakuPools = new Map<string, DanmakuPool>();
   private dmCheckAt = 0;
   private liveCheckAt = 0;
+  /** 直播短房号 -> 真实长房号缓存，供直播陪看拉弹幕使用。 */
+  private readonly liveRealRoomCache = new Map<string, string>();
   /** 陪看（一起看）：主人发起。配置读取走 getter，改配置即时生效。 */
   private readonly coWatch: CoWatch;
   /** 画集：她收到过的图（自己存一份 —— 宿主 media 目录不保证留着观察帧）。 */
@@ -267,6 +275,15 @@ export class BiliWatchWorld implements World {
           // 投递异常绝不能静默——「观察帧不来」最难排查的就是这一层
           this.log(`陪看事件投递失败：${(e as Error).message}`);
         }
+      },
+      fetchLiveDanmaku: async (roomId) => {
+        let realId = this.liveRealRoomCache.get(roomId);
+        if (!realId) {
+          realId = await resolveRealRoomId(this.client, roomId, this.controller.signal);
+          this.liveRealRoomCache.set(roomId, realId);
+        }
+        const list = await fetchLiveDanmakuHistory(this.client, realId, this.controller.signal);
+        return list.map((m) => ({ id: m.id, author: m.author, content: m.content }));
       },
       log: (m) => this.log(m),
     });
@@ -2199,6 +2216,7 @@ export class BiliWatchWorld implements World {
             favVideo: cfg.allowFav,
             likeComment: cfg.allowCommentLike,
             coinVideo: cfg.allowCoin,
+            coinTransport: cfg.coinTransport,
           },
           today: {
             likes: `${used.likes}/${cfg.maxDailyLikes}`,
@@ -2298,11 +2316,48 @@ export class BiliWatchWorld implements World {
         return { text: `这条视频（${bvid ?? `av${aid}`}）已经投过币了，不重复扣币。` };
       }
       const withLike = args.withLike !== false && cfg.allowLike;
-      const r = await coinVideo(this.client, aid, {
-        withLike,
-        ...(bvid ? { bvid } : {}),
-        signal: callCtx.signal,
-      });
+      const mode = cfg.coinTransport ?? 'browser';
+      let r: { already: boolean };
+      let via = mode;
+      const runBrowserCoin = async () => {
+        const sender = await this.browser();
+        return sender.coinVideo(aid, {
+          withLike,
+          ...(bvid ? { bvid } : {}),
+          signal: callCtx.signal,
+          expectedAccountId: this.service.currentAccount?.id,
+        });
+      };
+
+      if (mode === 'browser') {
+        r = await runBrowserCoin();
+        via = 'browser';
+      } else if (mode === 'api') {
+        r = await coinVideo(this.client, aid, {
+          withLike,
+          ...(bvid ? { bvid } : {}),
+          signal: callCtx.signal,
+        });
+        via = 'api';
+      } else {
+        // auto：先走接口，若遇 -403 风控拦截则自动切真实浏览器点投币按钮
+        try {
+          r = await coinVideo(this.client, aid, {
+            withLike,
+            ...(bvid ? { bvid } : {}),
+            signal: callCtx.signal,
+          });
+          via = 'api';
+        } catch (e) {
+          if (e instanceof BiliError && /-403/.test(e.message)) {
+            this.log(`投币接口遇 -403 风控，自动改走浏览器模拟投币：${bvid ?? `av${aid}`}`);
+            r = await runBrowserCoin();
+            via = 'browser';
+          } else {
+            throw e;
+          }
+        }
+      }
       this.store.recordEngagement({
         kind: 'coin_video',
         targetKey: aid,
@@ -2314,7 +2369,7 @@ export class BiliWatchWorld implements World {
       return {
         text: r.already
           ? `平台提示这条视频（${bvid ?? `av${aid}`}）已投满硬币，已记录不重复投。`
-          : `已给视频 ${bvid ?? `av${aid}`} 投出 1 枚硬币${withLike ? '（顺带点赞）' : ''}（今日投币 ${used.coins + 1}/${cfg.maxDailyCoins}）。`,
+          : `已通过${via === 'browser' ? '浏览器' : '接口'}给视频 ${bvid ?? `av${aid}`} 投出 1 枚硬币${withLike ? '（顺带点赞）' : ''}（今日投币 ${used.coins + 1}/${cfg.maxDailyCoins}）。`,
       };
     }
 

@@ -527,19 +527,64 @@ export class WatchBrowser {
     };
   }
 
-  /** 取出并清空上次以来捕获的直播间实时弹幕。 */
+  /**
+   * 取出并清空上次以来捕获的直播间实时弹幕。
+   *
+   * 遍历所有同源 frame（自动穿透活动直播间嵌套的 `/blanc/<roomId>` iframe），
+   * 用 WeakSet 记录已读 DOM 节点，兼容页面延迟挂载聊天区，绝不漏抓也不重复。
+   */
   async drainLiveDanmaku(): Promise<LiveDanmakuItem[]> {
     const page = this.page;
     if (!page || page.isClosed()) return [];
-    const list = await page
-      .evaluate(() => {
-        const w = window as any;
-        const items = Array.isArray(w.__bvLiveDm) ? w.__bvLiveDm.slice() : [];
-        w.__bvLiveDm = [];
-        return items;
-      })
-      .catch(() => []);
-    return Array.isArray(list) ? (list as LiveDanmakuItem[]) : [];
+    const merged: LiveDanmakuItem[] = [];
+    for (const frame of page.frames()) {
+      const list = await frame
+        .evaluate(() => {
+          const w = window as any;
+          const out: Array<{ t: number; author: string; content: string }> = [];
+          if (Array.isArray(w.__bvLiveDm) && w.__bvLiveDm.length) {
+            out.push(...w.__bvLiveDm);
+            w.__bvLiveDm = [];
+          }
+          const seen: WeakSet<Element> = w.__bvSeenDmNodes || (w.__bvSeenDmNodes = new WeakSet());
+          const nodes = document.querySelectorAll(
+            '#chat-items .danmaku-item, #chat-items .chat-item.danmaku-item, .chat-history-list .danmaku-item',
+          );
+          for (const node of nodes) {
+            if (seen.has(node)) continue;
+            seen.add(node);
+            const textEl =
+              node.querySelector('.danmaku-content') ??
+              node.querySelector('.danmaku-item-right') ??
+              node;
+            const userEl = node.querySelector('.user-name');
+            const content = (
+              node.getAttribute('data-danmaku') ||
+              (textEl as HTMLElement)?.innerText ||
+              ''
+            )
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 120);
+            if (!content) continue;
+            const author = (
+              node.getAttribute('data-uname') ||
+              (userEl as HTMLElement)?.innerText ||
+              ''
+            )
+              .replace(/[:：\s]+$/g, '')
+              .trim()
+              .slice(0, 32);
+            out.push({ t: Date.now(), author, content });
+          }
+          return out.slice(-80);
+        })
+        .catch(() => []);
+      if (Array.isArray(list) && list.length) {
+        merged.push(...(list as LiveDanmakuItem[]));
+      }
+    }
+    return merged;
   }
 
   async videoInfo(): Promise<VideoInfo | null> {

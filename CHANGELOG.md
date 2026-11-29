@@ -3,6 +3,20 @@
 桌宠的市场按本文件的 `## <版本号>` 分段显示更新说明，
 标题里的版本号必须和 `package.json` 的 `version` 一致。
 
+## 0.3.2
+
+**新增真实浏览器模拟投币通道，打通直播陪看双路实时弹幕并清理直播帧噪音。**
+
+- **投币走真实浏览器（绕开 API `-403` 风控）**：
+  - `BilibiliBrowserSender` 新增 `coinVideo()`：在真实持久化 Chrome/Edge 打开视频页，真正点击投币按钮 → 选 1 枚硬币 → 同步「同时点赞」勾选 → 点击确定并监听官方 `coin/add` 回执。
+  - 配置页「轻互动」新增 `投币方式`（`browser` 默认 / `auto` 先接口遇 `-403` 自动转浏览器 / `api`）。
+- **直播陪看实时弹幕打通 + 文本瘦身**：
+  - 新增 HTTP 主路（`room_init` 短房号换长房号 + `xlive/web-room/v1/dM/gethistory` 每 5 秒轮询去重），自动跨所有活动页 iframe / 皮肤通吃。
+  - 浏览器 DOM 辅路升级为遍历 `page.frames()` + `WeakSet` 去重，双路合并随每张观察帧与 `look` 实时推送。
+  - 直播模式观察帧不再输出点播专用的 9 行「没有字幕数据 · 弹幕数据不全」废话。
+
+验证：`pnpm test` 30/30；`pnpm check` 通过；`node scripts/build-webui.mjs` 与 `node scripts/export-describe.mjs` 通过。
+
 ## 0.3.1
 
 **修复投币 -403 请求头与参数问题，重塑「冲浪小结」面板视觉。**
