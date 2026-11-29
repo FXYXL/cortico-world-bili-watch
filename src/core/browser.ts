@@ -688,8 +688,7 @@ export class BilibiliBrowserSender {
         .locator('.video-coin.video-toolbar-left-item, .video-coin-info, .toolbar-left-item-wrap .video-coin')
         .first();
       await coinBtn.waitFor({ state: 'visible', timeout: 18_000 });
-      await coinBtn.scrollIntoViewIfNeeded().catch(() => {});
-      await page.waitForTimeout(1500);
+      await coinBtn.evaluate((el) => el.scrollIntoView({ block: 'center' })).catch(() => {});
 
       // 已经点亮（已投过）直接幂等返回
       const alreadyLit = await coinBtn
@@ -708,26 +707,36 @@ export class BilibiliBrowserSender {
         .catch(() => null);
 
       stage = '打开投币弹窗';
-      const dialog = page.locator('.coin-operated-m-exp, .coin-operated-m, .bili-dialog-bomb').first();
-      // 水合偶发偏慢：最多尝试点 3 次投币按钮直到弹窗出现
+      // 不能包含 `.bili-dialog-bomb`：B 站页面前面常驻一个隐藏的空 `.bili-dialog-bomb`，
+      // 会让 `.first()` 永远命中那个隐藏空壳，把已经弹出的真弹窗忽略掉并在重试时被遮罩拦死。
+      const dialog = page.locator('.coin-operated-m-exp, .coin-operated-m').first();
       let opened = false;
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        await coinBtn.scrollIntoViewIfNeeded().catch(() => {});
-        await coinBtn.click();
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        if (await dialog.isVisible().catch(() => false)) {
+          opened = true;
+          break;
+        }
+        await coinBtn.evaluate((el) => el.scrollIntoView({ block: 'center' })).catch(() => {});
+        await page.waitForTimeout(attempt === 0 ? 2000 : 1200);
+        if (await dialog.isVisible().catch(() => false)) {
+          opened = true;
+          break;
+        }
+        await coinBtn.click({ timeout: 5_000 }).catch(() => {});
         try {
-          await dialog.waitFor({ state: 'visible', timeout: 4_000 });
+          await dialog.waitFor({ state: 'visible', timeout: 3_000 });
           opened = true;
           break;
         } catch {
-          await page.waitForTimeout(1200);
+          /* 继续等水合后再试 */
         }
       }
       if (!opened) {
-        await dialog.waitFor({ state: 'visible', timeout: 6_000 });
+        await dialog.waitFor({ state: 'visible', timeout: 4_000 });
       }
 
       // 显式选择「1 个硬币」（页面默认常选中 2 硬币，点完确认 .left-con 亮起再提交）
-      const oneCoin = dialog.locator('.mc-box.left-con, .mc-box').first();
+      const oneCoin = dialog.locator('.mc-box.left-con').first();
       if (await oneCoin.count()) {
         await oneCoin.click();
         await page.waitForTimeout(200);

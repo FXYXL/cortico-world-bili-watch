@@ -3,6 +3,15 @@
 桌宠的市场按本文件的 `## <版本号>` 分段显示更新说明，
 标题里的版本号必须和 `package.json` 的 `version` 一致。
 
+## 0.3.4
+
+**根治浏览器投币弹窗被隐藏空壳 `.bili-dialog-bomb` 劫持的 Bug。**
+
+- 实测发现 B 站视频页 DOM 前面常驻一个隐藏的空 `.bili-dialog-bomb`，导致 `.first()` 永远卡在等待这个隐藏元素、无视已经弹出的 `.coin-operated-m-exp`，并在二次点击重试时被真弹窗遮罩挡住超时。
+- 移除 `.bili-dialog-bomb`，改为精准定位 `.coin-operated-m-exp, .coin-operated-m`，居中滚动并等待前端水合后点击，实测端到端弹窗、选 1 币与确定按钮全部稳定命中。
+
+验证：Playwright 实测视频页端到端干测通过；`pnpm test` 31/31；`pnpm check` 通过。
+
 ## 0.3.3
 
 **修复浏览器投币点击早于前端水合导致弹窗不出的问题，并去除评论准备回执的书面腔扳机。**
