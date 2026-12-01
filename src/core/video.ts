@@ -255,7 +255,53 @@ export async function getPlayInfo(
   };
 }
 
-/** 给 zoom 用：一份新鲜的 1080P 直链（带签名、约 2 小时过期，所以每次重取）。 */
+/**
+ * 评估单条流 URL 的可靠度优先级（数字越小越优先）。
+ *
+ * B 站经常把主链 `baseUrl` 分配到非标准端口的 PCDN（如 `*.edge.mountaintoys.cn:4483`、
+ * `*.mcdn.bilivideo.cn:8082`、`*.szbdyd.com`），ffmpeg 直连极易触发 TLS `End of file`；
+ * 而同一份响应里的 `backupUrls` 往往是官方 UPOS CDN（`upos-*.bilivideo.com`），实测秒通。
+ */
+export function streamUrlPriority(rawUrl: string): number {
+  let u: URL;
+  try {
+    u = new URL(rawUrl);
+  } catch {
+    return 99;
+  }
+  const host = u.hostname.toLowerCase();
+  const nonStdPort = Boolean(u.port && u.port !== '443' && u.port !== '80');
+  const isPcdn =
+    nonStdPort ||
+    host.includes('mcdn.') ||
+    host.endsWith('.szbdyd.com') ||
+    host.endsWith('.mountaintoys.cn') ||
+    (!host.endsWith('.bilivideo.com') &&
+      !host.endsWith('.bilivideo.cn') &&
+      !host.endsWith('.hdslb.com') &&
+      !host.endsWith('.akamaized.net'));
+  if (isPcdn) return 30;
+  if (host.startsWith('upos-') || host.includes('.upos-')) return 0;
+  if (host.endsWith('.bilivideo.com') || host.endsWith('.bilivideo.cn')) return 10;
+  return 20;
+}
+
+/** 把轨道主链与 `backupUrls` 去重，并按可靠度排序（官方 UPOS CDN 优先，PCDN 兜底）。 */
+export function orderTrackUrls(track: Pick<DashTrack, 'url' | 'backupUrls'>): string[] {
+  const seen = new Set<string>();
+  const unique: Array<{ url: string; prio: number; idx: number }> = [];
+  const all = [track.url, ...(track.backupUrls ?? [])];
+  for (const raw of all) {
+    const s = String(raw ?? '').trim();
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    unique.push({ url: s, prio: streamUrlPriority(s), idx: unique.length });
+  }
+  unique.sort((a, b) => a.prio - b.prio || a.idx - b.idx);
+  return unique.map((x) => x.url);
+}
+
+/** 给 zoom 用：一份新鲜的 1080P 直链（带签名、约 2 小时过期，所以每次重取；优先官服 CDN）。 */
 export async function getFrameSource(
   client: BiliClient,
   video: Video,
@@ -266,7 +312,8 @@ export async function getFrameSource(
     const info = await getPlayInfo(client, video, height, signal);
     const best = pickBestTrack(info.videos);
     if (!best) return null;
-    return { uri: best.url, userAgent: USER_AGENT, referer: REFERER, height: best.height ?? height };
+    const uri = orderTrackUrls(best)[0] ?? best.url;
+    return { uri, userAgent: USER_AGENT, referer: REFERER, height: best.height ?? height };
   } catch {
     // 直链拿不到不该让 zoom 失败：引擎会自动回落到本地那份低清
     return null;

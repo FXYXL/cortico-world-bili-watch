@@ -16,10 +16,11 @@
  */
 
 import { spawn } from 'node:child_process';
+import { existsSync, rmSync } from 'node:fs';
 
 import { REFERER, USER_AGENT } from '../core/client.ts';
 import type { DashTrack, PlayInfo } from '../core/video.ts';
-import { pickBestTrack } from '../core/video.ts';
+import { orderTrackUrls, pickBestTrack } from '../core/video.ts';
 
 /** 跑一次 ffmpeg，把 stderr 收进错误信息。 */
 function runFfmpeg(
@@ -122,24 +123,55 @@ export async function downloadTo(
     ? Math.min(10 * 60_000, Math.max(90_000, dur * 3000 + 60_000))
     : 5 * 60_000);
 
-  const args = ['-hide_banner', '-v', 'error', '-y'];
+  const inputFlags = (url: string): string[] => [
+    '-reconnect', '1',
+    '-reconnect_streamed', '1',
+    '-reconnect_delay_max', '3',
+    '-user_agent', USER_AGENT,
+    '-referer', REFERER,
+    '-i', url,
+  ];
+
+  const cleanPartial = () => {
+    try {
+      if (existsSync(out)) rmSync(out, { force: true });
+    } catch {
+      /* 删不掉就算了 */
+    }
+  };
 
   if (!video && info.progressive) {
-    args.push('-user_agent', USER_AGENT, '-referer', REFERER, '-i', info.progressive);
-    args.push('-c', 'copy', '-movflags', '+faststart', out);
+    const args = ['-hide_banner', '-v', 'error', '-y', ...inputFlags(info.progressive), '-c', 'copy', '-movflags', '+faststart', out];
     await runFfmpeg(ffmpeg, args, { signal: opts.signal, timeoutMs, label: 'B站视频流下载' });
     return { hasAudio: true };
   }
 
-  args.push('-user_agent', USER_AGENT, '-referer', REFERER, '-i', (video as DashTrack).url);
-  if (audio) {
-    args.push('-user_agent', USER_AGENT, '-referer', REFERER, '-i', audio.url);
-    // 显式 map：不加的话封面图（mjpeg）会混进来
-    args.push('-map', '0:v:0', '-map', '1:a:0');
-  } else {
-    args.push('-map', '0:v:0');
+  // 优先挑官方 UPOS CDN 节点（绕开 mcdn / 第三方 PCDN 的 TLS End of file），失败自动切换下一条备选链
+  const videoUrls = orderTrackUrls(video as DashTrack).slice(0, 4);
+  const audioUrls = audio ? orderTrackUrls(audio).slice(0, 4) : [];
+  const rounds = Math.max(1, Math.max(videoUrls.length, audioUrls.length));
+
+  let lastError: unknown;
+  for (let i = 0; i < rounds; i += 1) {
+    const vUrl = videoUrls[Math.min(i, videoUrls.length - 1)];
+    const aUrl = audioUrls.length ? audioUrls[Math.min(i, audioUrls.length - 1)] : null;
+    const args = ['-hide_banner', '-v', 'error', '-y', ...inputFlags(vUrl)];
+    if (aUrl) {
+      args.push(...inputFlags(aUrl));
+      // 显式 map：不加的话封面图（mjpeg）会混进来
+      args.push('-map', '0:v:0', '-map', '1:a:0');
+    } else {
+      args.push('-map', '0:v:0');
+    }
+    args.push('-c', 'copy', '-movflags', '+faststart', out);
+    try {
+      await runFfmpeg(ffmpeg, args, { signal: opts.signal, timeoutMs, label: 'B站视频流下载' });
+      return { hasAudio: Boolean(aUrl) };
+    } catch (error) {
+      lastError = error;
+      cleanPartial();
+      if (opts.signal?.aborted) throw error;
+    }
   }
-  args.push('-c', 'copy', '-movflags', '+faststart', out);
-  await runFfmpeg(ffmpeg, args, { signal: opts.signal, timeoutMs, label: 'B站视频流下载' });
-  return { hasAudio: Boolean(audio) };
+  throw lastError;
 }

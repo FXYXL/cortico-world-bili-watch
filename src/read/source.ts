@@ -141,9 +141,9 @@ async function resolveBilibili(o: ResolveOptions, raw: string): Promise<Prepared
         hasAudio = merged.hasAudio;
         break;
       } catch (error) {
-        // 第一轮失败先把半成品清掉：留下 0 字节或半个文件会让下一轮"看起来命中了缓存"
+        // 第一轮失败先把半成品清掉：留下 0 字节或半截坏文件会让下一轮"看起来命中了缓存"
         try {
-          if (existsSync(localPath) && statSync(localPath).size === 0) rmSync(localPath, { force: true });
+          if (existsSync(localPath)) rmSync(localPath, { force: true });
         } catch {
           /* 删不掉就算了 */
         }

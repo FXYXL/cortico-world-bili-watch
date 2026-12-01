@@ -3,6 +3,16 @@
 桌宠的市场按本文件的 `## <版本号>` 分段显示更新说明，
 标题里的版本号必须和 `package.json` 的 `version` 一致。
 
+## 0.4.1
+
+**根治 `video_storyboard` 高频报 `Error opening input: End of file` 的 PCDN 下载失败问题。**
+
+- 实测定位原因：B 站近期将大量视频 `playurl` 主链 `baseUrl` 分配到非标准端口的第三方 PCDN（如 `*.edge.mountaintoys.cn:4483`、`*.mcdn.bilivideo.cn:8082`），`ffmpeg` 直连易触发 TLS `End of file`；而同响应中的 `backupUrls` 通常是官方 UPOS CDN，可秒通。
+- 新增 `orderTrackUrls()` 按可靠度重排轨道链接（官方 `upos-*` CDN 优先，PCDN 兜底），同时应用于 `downloadTo`（支持多备选链自动切换 + ffmpeg `-reconnect` 抗抖动）与 `video_zoom` 高清直链（`getFrameSource`）。
+- 失败时彻底清理半截坏缓存文件，避免残留污染后续缓存命中。
+
+验证：真机实测 `BV1Z9xS6zEN5` 下载合流成功；`pnpm test` 33/33；`pnpm check` 通过。
+
 ## 0.4.0
 
 **大版本更新：发现流自主冲浪、轻互动、直播间实时弹幕陪看与开播提醒、待看小本本与「冲浪小结」面板，并大幅提升评论区自然口语「人味」。**
