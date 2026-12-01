@@ -7,7 +7,12 @@ export const PUBLIC_BOUNDARY =
  * 有了它工具回执才能告诉模型"再等 N 秒"，而不是笼统一句"本条已结束"。
  */
 export class PublicReplySkipped extends Error {
-  constructor(message: string, readonly retryAfterSec?: number) {
+  constructor(
+    message: string,
+    readonly retryAfterSec?: number,
+    /** 为 true 表示这是启发式内容判断的提醒，模型确认属误判时可带 overrideJudgment: true 放行。 */
+    readonly overridable?: boolean,
+  ) {
     super(message);
   }
 }

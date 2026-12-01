@@ -462,6 +462,12 @@ const socialTools = [
           description:
             'Explicitly retry a definitely rejected attempt. Never retries unknown, sending or sent results.',
         },
+        overrideJudgment: {
+          type: 'boolean',
+          description:
+            'Optional: set true only when you verified a local keyword judgment warning is a false positive ' +
+            '(no fake personal experience or risky practical advice) and still want to publish.',
+        },
         roamId,
       },
       required: ['text'],

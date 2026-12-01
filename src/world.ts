@@ -1027,7 +1027,10 @@ export class BiliWatchWorld implements World {
             const next = wait
               ? `还要等约 ${wait} 秒再发：沿用同一个 briefId / requestId 重试即可，` +
                 '**不要换文案、不要换编号、不要换目标**；这期间可以先做别的。'
-              : '本条已结束：不重试、不换目标绕过；可以继续别的正常交流或结束本轮。';
+              : error.overridable
+                ? '这是本地关键词规则的提醒；如果你核对视频和文案后确认属于误判（没有冒充现实亲历或乱给实操建议），' +
+                  '可以沿用同一个 briefId 带上 overrideJudgment: true 重新调用 bili_publish 照常发出；否则跳过本条。'
+                : '本条已结束：不重试、不换目标绕过；可以继续别的正常交流或结束本轮。';
             return this.roamHandoff(roamId, {
               text: JSON.stringify({ status: 'skipped', message: error.message, next }),
             })!;
@@ -2639,7 +2642,7 @@ export class BiliWatchWorld implements World {
 
     const verdict =
       judgment.needsRevision || judgment.mode !== 'discuss'
-        ? `⚠ 判断：这条建议不发（${judgment.mode}），原因：${judgment.reason}`
+        ? `⚠ 规则提醒（${judgment.mode}）：${judgment.reason}（这是本地关键词规则提醒；如果你核对后确认属于误判，可以在 bili_publish 时带上 overrideJudgment: true 照常发出。）`
         : '';
 
     return {
@@ -2687,6 +2690,7 @@ export class BiliWatchWorld implements World {
         text: String(args.text ?? ''),
         ...(typeof args.mentionFocus === 'boolean' ? { mentionFocus: args.mentionFocus } : {}),
         ...(typeof args.retryRejected === 'boolean' ? { retryRejected: args.retryRejected } : {}),
+        ...(typeof args.overrideJudgment === 'boolean' ? { overrideJudgment: args.overrideJudgment } : {}),
         ...(args.roamId ? { roamId: String(args.roamId) } : {}),
       },
       callCtx.signal,

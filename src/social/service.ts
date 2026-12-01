@@ -61,6 +61,8 @@ export interface PublishInput {
   recommend?: boolean;
   /** 明确重试**已判定失败**的那一次。 */
   retryRejected?: boolean;
+  /** 模型核对后确认本地关键词规则属于误判时，显式放行本次发布（不影响安全红线、防重与额度）。 */
+  overrideJudgment?: boolean;
   roamId?: string;
 }
 
@@ -1078,8 +1080,8 @@ export class BiliService {
             | { mode?: string; evidence?: string }
             | undefined),
     );
-    if (participation.needsRevision || participation.mode !== 'discuss') {
-      throw new PublicReplySkipped(participation.reason);
+    if (!input.overrideJudgment && (participation.needsRevision || participation.mode !== 'discuss')) {
+      throw new PublicReplySkipped(participation.reason, undefined, true);
     }
 
     // ── 第四层：额度与间隔 ───────────────────────────────────────────
