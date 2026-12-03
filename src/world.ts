@@ -608,6 +608,7 @@ export class BiliWatchWorld implements World {
       await this.host.pushEvent({
         type: 'bili.live',
         source: this.id,
+        ts: new Date().toISOString(),
         origin: 'external',
         text: [
           `[开播提醒] 关注的 UP 主「${room.uname}」开播了！`,
@@ -659,6 +660,7 @@ export class BiliWatchWorld implements World {
         type: 'bili.inbox',
         source: this.id,
         origin: 'external',
+        ts: new Date().toISOString(),
         senderKey: `bili.comment.${item.target.oid}.${item.target.root}`,
         text: this.inboxText(item, acc),
         meta: { inboxId: item.id, oid: item.target.oid },
