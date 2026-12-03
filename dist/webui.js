@@ -1133,6 +1133,9 @@ function mountDesk(ctx) {
   root.append(toolbar);
   const list = el("div", null, "bw-list");
   root.append(list);
+  const dynamics = el("div", null, "bw-roam");
+  dynamics.hidden = true;
+  root.append(dynamics);
   const roam = el("div", null, "bw-roam");
   root.append(roam);
   const expanded = new Set(ctx.memo.get("expanded", []) ?? []);
@@ -1267,13 +1270,53 @@ function mountDesk(ctx) {
       ["\u5F85\u56DE\u5E94", String(snap.usage.pending), snap.usage.pending > 0],
       ["\u4ECA\u65E5\u56DE\u590D", `${snap.usage.repliesToday}/${snap.usage.repliesLimit}`, false],
       ["\u4ECA\u65E5\u4E3B\u52A8", `${snap.usage.proactiveToday}/${snap.usage.proactiveLimit}`, false],
-      ["\u4ECA\u65E5\u95F2\u901B", `${snap.usage.roamToday}/${snap.usage.roamLimit}`, false]
+      ["\u4ECA\u65E5\u95F2\u901B", `${snap.usage.roamToday}/${snap.usage.roamLimit}`, false],
+      ...snap.usage.dynamicsPublishing ? [
+        [
+          "\u4ECA\u65E5\u52A8\u6001",
+          `${snap.usage.dynamicsToday ?? 0}/${snap.usage.dynamicsLimit ?? 0}`,
+          (snap.usage.dynamicsUnknown ?? 0) > 0
+        ]
+      ] : []
     ];
     for (const [k, v, warn] of items) {
       const m = el("div", null, "bw-metric");
       if (warn) m.dataset.tone = "warn";
       m.append(el("span", k), el("strong", v));
       overview.append(m);
+    }
+  }
+  function renderDynamics(snap) {
+    dynamics.textContent = "";
+    const recent = snap.dynamicsRecent ?? [];
+    if (!snap.usage.dynamicsPublishing && !recent.length) {
+      dynamics.hidden = true;
+      return;
+    }
+    dynamics.hidden = false;
+    const headerText = snap.usage.dynamicsPublishing ? `\u6700\u8FD1\u52A8\u6001\uFF08\u4ECA\u65E5 ${snap.usage.dynamicsToday ?? 0}/${snap.usage.dynamicsLimit ?? 0}${(snap.usage.dynamicsUnknown ?? 0) > 0 ? ` \xB7 ${snap.usage.dynamicsUnknown} \u6761\u5F85\u6838\u5B9E` : ""}\uFF09` : "\u6700\u8FD1\u52A8\u6001";
+    dynamics.append(el("h3", headerText));
+    if (!recent.length) {
+      dynamics.append(el("p", "\u8FD8\u6CA1\u6709\u53D1\u8FC7\u52A8\u6001\u3002", "bw-muted"));
+      return;
+    }
+    for (const d of recent) {
+      const statusLabel2 = d.status === "sent" ? "\u5DF2\u53D1" : d.status === "unknown" ? "\u5F85\u6838\u5B9E" : d.status === "sending" ? "\u53D1\u9001\u4E2D" : d.status === "rejected" ? "\u672A\u901A\u8FC7" : "\u8349\u7A3F";
+      const row = el("div", null, "bw-roam-row");
+      row.append(el("time", when(d.at)));
+      const textSpan = el(
+        "span",
+        `${statusLabel2}${d.autonomous ? "\uFF08\u81EA\u4E3B\uFF09" : ""} \xB7 ${short(d.text, 140)}${d.detail && d.status !== "sent" ? ` \xB7 ${short(d.detail, 80)}` : ""}`
+      );
+      if (d.url) {
+        const link = el("a", " \u67E5\u770B\u539F\u52A8\u6001");
+        link.href = d.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        textSpan.append(link);
+      }
+      row.append(textSpan);
+      dynamics.append(row);
     }
   }
   function renderRoam(snap) {
@@ -1327,6 +1370,7 @@ function mountDesk(ctx) {
     } else {
       for (const c of snap.cards) list.append(cardNode(c));
     }
+    renderDynamics(snap);
     renderRoam(snap);
   }
   void load();

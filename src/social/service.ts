@@ -102,6 +102,7 @@ export interface ServiceDeps {
       signal?: AbortSignal,
       expectedAccountId?: string,
       mention?: { id: string; name: string },
+      dynamicUrl?: string,
     ): Promise<import('../core/types.ts').SendReceipt>;
   };
 }
@@ -1171,9 +1172,17 @@ export class BiliService {
        * 所以 browser 的失败一律当 `unknown` 处理，只有 api 能明确区分"确定没发出去"。
        */
       const transport = this.cfg.posting.transport ?? 'api';
+      const dynamicUrl = target.type !== 1 ? this.dynamicUrlFor(acc.id, target) : undefined;
       const receipt =
         transport === 'browser' && this.d.browser
-          ? await this.d.browser.send(target, text, signal, acc.id, mention ?? undefined)
+          ? await this.d.browser.send(
+              target,
+              text,
+              signal,
+              acc.id,
+              mention ?? undefined,
+              dynamicUrl,
+            )
           : await sendComment(this.d.client(), target, text, {
               signal,
               expectedAccountId: acc.id,
@@ -1280,6 +1289,16 @@ export class BiliService {
       n += 1;
     }
     return n;
+  }
+
+  /** 根据已缓存的动态反查动态详情页 URL（type=11 等动态评论的 oid 与动态 id 不同，必须从缓存映射）。 */
+  private dynamicUrlFor(accountId: string, target: CommentTarget): string | undefined {
+    for (const d of this.d.store.dynamics(accountId)) {
+      if (d?.target?.type === target.type && String(d.target.oid) === String(target.oid)) {
+        return d.url || `https://t.bilibili.com/${d.id}`;
+      }
+    }
+    return undefined;
   }
 
   /* ---------------------------------------------------------------- 状态 */

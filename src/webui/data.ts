@@ -124,6 +124,10 @@ export interface TimelineSnapshot {
     repliesLimit: number;
     proactiveToday: number;
     proactiveLimit: number;
+    dynamicsToday?: number;
+    dynamicsLimit?: number;
+    dynamicsUnknown?: number;
+    dynamicsPublishing?: boolean;
   };
   /** 状态灯需要的字段。 */
   state: {
@@ -154,6 +158,17 @@ export interface TimelineSnapshot {
     summary?: string;
     videos: string[];
   }>;
+  /** 最近发出的文字动态（面板底部核对发没发出去用）。 */
+  dynamicsRecent?: Array<{
+    id: string;
+    at: string;
+    status: string;
+    text: string;
+    autonomous?: boolean;
+    dynamicId?: string;
+    url?: string;
+    detail?: string;
+  }>;
 }
 
 /**
@@ -175,6 +190,7 @@ export function buildTimeline(
     usage: TimelineSnapshot['usage'];
     state: TimelineSnapshot['state'];
     roamingRecent: RoamSession[];
+    dynamicsRecent?: TimelineSnapshot['dynamicsRecent'];
   },
 ): TimelineSnapshot {
   const limit = Math.max(1, Math.min(200, o.limit ?? 40));
@@ -311,6 +327,7 @@ export function buildTimeline(
       ...(r.summary ? { summary: r.summary } : {}),
       videos: (r.videos ?? []).map((v) => v.title).slice(-5),
     })),
+    ...(o.dynamicsRecent ? { dynamicsRecent: o.dynamicsRecent } : {}),
   };
 }
 

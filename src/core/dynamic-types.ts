@@ -24,6 +24,33 @@ export interface DynamicPostSettings {
   maxDailyPosts: number;
   minIntervalSec: number;
 }
+export function dynamicDayKey(date: string | number | Date, timezone = 'UTC'): string {
+  const d = date instanceof Date ? date : new Date(date);
+  if (!Number.isFinite(d.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
+/** 统计指定时区当天已尝试且未被明确拒绝的动态条数（供状态查询、面板与限额共用）。 */
+export function countDynamicPostsToday(
+  posts: Array<Pick<DynamicPost, 'attemptedAt' | 'status'>>,
+  timezone = 'UTC',
+  now = Date.now(),
+): number {
+  const today = dynamicDayKey(now, timezone);
+  return posts.filter(
+    (p) => Boolean(p.attemptedAt) && p.status !== 'rejected' && dynamicDayKey(p.attemptedAt!, timezone) === today,
+  ).length;
+}
+
 export function dynamicText(input: unknown) {
   if (
     typeof input !== 'string' ||

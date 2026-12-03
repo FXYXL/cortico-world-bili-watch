@@ -35,7 +35,12 @@ import { BiliClient, cookieField, isBiliInput, isBiliShortUrl, parseBangumiId, v
 // 改成用到时才 import（见 browser()）。
 import type { BilibiliBrowserSender } from './core/browser.ts';
 import { readDynamicPage } from './core/dynamics.ts';
-import { DynamicPublishing, type DynamicPost, type DynamicPostResult } from './core/dynamic-types.ts';
+import {
+  countDynamicPostsToday,
+  DynamicPublishing,
+  type DynamicPost,
+  type DynamicPostResult,
+} from './core/dynamic-types.ts';
 import { DynamicAutonomy } from './core/dynamic-autonomy.ts';
 import { getVideo, getSubtitles, fetchDanmaku, probeVideoOid } from './core/video.ts';
 import {
@@ -172,15 +177,15 @@ export class BiliWatchWorld implements World {
       browser: {
         /**
          * ⚠ 浏览器层的第 5 个形参是 `dynamicUrl`（动态评论用），**不是 mention**。
-         * 所以 @ 只能拼进正文里，绝不能把它当第 5 个参数传下去 ——
-         * 那会被当成动态链接，请求跑到一个不存在的页面上。
+         * 所以 @ 只能拼进正文里，第 6 个形参 `dynamicUrl` 才传给浏览器层的第 5 个形参。
          */
-        send: async (t, text, sig, acc, mention) =>
+        send: async (t, text, sig, acc, mention, dynamicUrl) =>
           (await this.browser()).send(
             t,
             mention ? `@${mention.name} ${text}` : text,
             sig,
             acc,
+            dynamicUrl,
           ),
       },
     });
@@ -473,6 +478,7 @@ export class BiliWatchWorld implements World {
         type: 'bili.state',
         source: this.id,
         origin: 'internal',
+        ts: new Date().toISOString(),
         text,
       });
     } catch {
@@ -748,6 +754,7 @@ export class BiliWatchWorld implements World {
         type: 'bili.roam',
         source: this.id,
         origin: 'internal',
+        ts: new Date().toISOString(),
         text: [
           '现在有一个 B 站闲逛机会。**要不要逛你自己决定**，也可以跳过。',
           '有人找你时：完成当前已开始的读取或发送，保存进度后先回应新消息，不再翻下一页。',
@@ -819,6 +826,7 @@ export class BiliWatchWorld implements World {
         type: 'bili.dynamic',
         source: this.id,
         origin: 'internal',
+        ts: new Date().toISOString(),
         text: [
           '现在有一个**可放弃的** B 站主动动态机会（文字动态）。',
           '可以分享适合公开的想法、兴趣或已经核实的内容；**不搬运私聊、私人记忆，不把虚拟经历说成真实生活**。没有想说的就不发。',
@@ -3203,21 +3211,37 @@ export class BiliWatchWorld implements World {
         );
         this.lastDynamicReadAt = Date.now();
 
+        const scope = action === 'list' && args.scope === 'focus' ? 'focus' : 'feed';
+        const ownerId =
+          action === 'list' && scope === 'focus'
+            ? this.focusWatcher.binding(me.id)?.ownerId
+            : undefined;
+        if (action === 'list' && scope === 'focus' && !ownerId) {
+          throw new Error('特别关注还没完成绑定，暂时没法按 scope=focus 读动态；可先刷新特别关注或改用 scope=feed。');
+        }
         const browser = await this.browser();
-        const items = await browser.withPage(
+        const page = await browser.withPage(
           AbortSignal.any([
             this.controller.signal,
             ...(callCtx.signal ? [callCtx.signal] : []),
             AbortSignal.timeout(60_000),
           ]),
-          (page) =>
-            readDynamicPage(page, {
+          (p) =>
+            readDynamicPage(p, {
               ...(args.dynamic ? { id: String(args.dynamic) } : {}),
+              ...(ownerId ? { ownerId } : {}),
               limit,
             }),
         );
-        this.store.rememberDynamics(me.id, items as any);
-        return { text: JSON.stringify({ items }) };
+        this.store.rememberDynamics(me.id, page.items);
+        return {
+          text: JSON.stringify({
+            items: page.items,
+            ...(page.hasMore ? { hasMore: true } : {}),
+            scope: page.scope,
+            transport: page.transport,
+          }),
+        };
       }
 
       case 'posts': {
@@ -3377,20 +3401,19 @@ export class BiliWatchWorld implements World {
         focus: acc
           ? this.focusWatcher.status(acc.id)
           : { enabled: cfg.focus.enabled, binding: null, note: '未核验账号' },
-        dynamics: {
-          enabled: cfg.dynamics.enabled,
-          allowPublishing: cfg.dynamics.allowPublishing,
-          autonomous: cfg.dynamics.autonomousEnabled,
-          readsToday: this.store.dynamicReadCount(
-            acc?.id ?? '',
-            todayKey(this.ctx.timezone).slice(0, 10),
-          ),
-          readsLimit: cfg.dynamics.maxDailyReads,
-          postsToday: this.store
-            .dynamicPosts(acc?.id ?? '')
-            .filter((p) => p.attemptedAt && p.status !== 'rejected').length,
-          postsLimit: cfg.dynamics.maxDailyPosts,
-        },
+        dynamics: (() => {
+          const dyn = this.dynamicStatsToday(acc?.id);
+          return {
+            enabled: cfg.dynamics.enabled,
+            allowPublishing: cfg.dynamics.allowPublishing,
+            autonomous: cfg.dynamics.autonomousEnabled,
+            readsToday: dyn.readsToday,
+            readsLimit: cfg.dynamics.maxDailyReads,
+            postsToday: dyn.postsToday,
+            postsLimit: cfg.dynamics.maxDailyPosts,
+            ...(dyn.unknownPosts > 0 ? { unknownPosts: dyn.unknownPosts } : {}),
+          };
+        })(),
         read: {
           todayCalls: usage.calls,
           limit: cfg.media.maxDailyCalls,
@@ -3540,6 +3563,31 @@ export class BiliWatchWorld implements World {
     return { message: '已保存，即时生效' };
   }
 
+  /** 统一计算今日动态读/发计数与最近动态记录（按当前时区过滤当天，bili_status 与面板共用）。 */
+  private dynamicStatsToday(accountId?: string | null) {
+    const id = accountId || cookieField(this.cookie(), 'DedeUserID') || '';
+    const today = todayKey(this.ctx.timezone);
+    const all = id ? this.store.dynamicPosts(id) : [];
+    const postsToday = countDynamicPostsToday(all, this.ctx.timezone);
+    const unknownPosts = all.filter((p) => p.status === 'unknown' || p.status === 'sending').length;
+    const readsToday = id ? this.store.dynamicReadCount(id, today) : 0;
+    const recentPosts = all
+      .filter((p) => p.attemptedAt || p.status !== 'prepared')
+      .slice(-10)
+      .reverse()
+      .map((p) => ({
+        id: p.id,
+        at: p.attemptedAt ?? p.createdAt,
+        status: p.status,
+        text: p.text,
+        ...(p.autonomous ? { autonomous: true } : {}),
+        ...(p.dynamicId ? { dynamicId: p.dynamicId } : {}),
+        ...(p.url ? { url: p.url } : {}),
+        ...(p.detail ? { detail: p.detail } : {}),
+      }));
+    return { today, readsToday, postsToday, unknownPosts, recentPosts };
+  }
+
   /**
    * 自定义面板的数据面。
    *
@@ -3551,7 +3599,7 @@ export class BiliWatchWorld implements World {
     const roaming = this.roaming.status();
     const acc = this.service.currentAccount;
     const svc = this.service.status();
-    const today = todayKey(this.ctx.timezone).slice(0, 10);
+    const dyn = this.dynamicStatsToday(acc?.id);
 
     const usage = {
       pending: svc.pendingReplies,
@@ -3564,6 +3612,10 @@ export class BiliWatchWorld implements World {
       repliesLimit: cfg.posting.maxDailyReplies,
       proactiveToday: svc.quota?.proactiveToday ?? 0,
       proactiveLimit: cfg.posting.maxDailyComments,
+      dynamicsToday: dyn.postsToday,
+      dynamicsLimit: cfg.dynamics.maxDailyPosts,
+      dynamicsUnknown: dyn.unknownPosts,
+      dynamicsPublishing: Boolean(cfg.dynamics.enabled && cfg.dynamics.allowPublishing),
     };
 
     const state = {
@@ -3581,7 +3633,9 @@ export class BiliWatchWorld implements World {
       roamingActive: roaming.active ? roaming.active.id : null,
       focus: cfg.focus.enabled ? this.focusWatcher.summary(acc?.id ?? '') : '未开启',
       dynamics: cfg.dynamics.enabled
-        ? `今日读 ${this.store.dynamicReadCount(acc?.id ?? '', today)}/${cfg.dynamics.maxDailyReads} · 发 ${cfg.dynamics.allowPublishing ? '开' : '关'}`
+        ? `今日读 ${dyn.readsToday}/${cfg.dynamics.maxDailyReads} · 发 ${
+            cfg.dynamics.allowPublishing ? `${dyn.postsToday}/${cfg.dynamics.maxDailyPosts}` : '关'
+          }`
         : '未开启',
       cookieSecret: cfg.cookieSecret,
     };
@@ -3596,6 +3650,7 @@ export class BiliWatchWorld implements World {
           usage,
           state,
           roamingRecent: roaming.recent,
+          dynamicsRecent: dyn.recentPosts,
         });
       }
       case 'roams': {
@@ -3813,6 +3868,25 @@ export class BiliWatchWorld implements World {
         { label: en ? 'Pending' : '待回应', value: pending, tone: pending > 0 ? 'on' : 'plain' },
         { label: en ? 'Roam today' : '今日闲逛', value: `${roaming.usedToday}/${roaming.limits.maxDailySessions}`, tone: 'plain' },
         { label: en ? 'Images' : '今日出图', value: `${usage.calls}/${cfg.media.maxDailyCalls}`, tone: 'plain' },
+        ...(cfg.dynamics.enabled
+          ? (() => {
+              const dyn = this.dynamicStatsToday(this.service.currentAccount?.id);
+              const val = cfg.dynamics.allowPublishing
+                ? `${dyn.postsToday}/${cfg.dynamics.maxDailyPosts}${
+                    dyn.unknownPosts > 0 ? (en ? ' (pending check)' : '（待核实）') : ''
+                  }`
+                : en
+                  ? `read ${dyn.readsToday}/${cfg.dynamics.maxDailyReads}`
+                  : `读 ${dyn.readsToday}/${cfg.dynamics.maxDailyReads}`;
+              return [
+                {
+                  label: en ? 'Dynamics today' : '今日动态',
+                  value: val,
+                  tone: (dyn.unknownPosts > 0 ? 'on' : 'plain') as 'on' | 'plain',
+                },
+              ];
+            })()
+          : []),
         ...(cfg.focus.enabled
           ? [
               {

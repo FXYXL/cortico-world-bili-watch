@@ -3,6 +3,20 @@
 桌宠的市场按本文件的 `## <版本号>` 分段显示更新说明，
 标题里的版本号必须和 `package.json` 的 `version` 一致。
 
+## 0.4.3
+
+**集中修复社区反馈的 4 个 Issue 与 PR #5：补齐所有事件时间戳、修好动态读取与 `type=11` 动态评论、修正今日动态计数、面板补齐动态账本并声明扩展市场标签。**
+
+- **合入 PR #5 并补齐全部事件 `ts`**（感谢 @dafeiyu-9527）：为 `bili.live`、`bili.inbox` 以及 `bili.state`、`bili.roam`、`bili.dynamic` 全部补上 `ts: new Date().toISOString()`，避免 Coopanion 核心 `onDelivery` 钩子因事件缺 `ts` 抛 `TypeError: Cannot read properties of undefined (reading 'slice')`。
+- **修复动态读取与动态评论（Issue #2，感谢 @KirsiArg）**：
+  - `bili_dynamic` 的 `list`/`read` 正确解包 `readDynamicPage()` 返回的 `{ items, hasMore, scope, transport }`，彻底修复 `items is not iterable`；同时补上 `scope=focus` 读取绑定特别关注对象的动态。
+  - 修复浏览器发评通道的 `dynamicUrl` 透传：`SocialService` 从已读动态缓存反查 `type=11/17` 动态详情链接并一路传给浏览器层的第 5 个形参，动态评论不再恒报「请先读取原动态」。
+- **修复今日动态计数（Issue #3，感谢 @HayateL）**：`bili_status` 的 `dynamics.postsToday` 改为按当前时区过滤当天记录（与限额校验同源），不再把历史所有天累计成今日条数。
+- **面板补齐动态账本（Issue #4，感谢 @HayateL）**：设置窗口顶部抬头与「视频与对话」页概览新增「今日动态（已发/上限）」读数，底部新增「最近动态」列表显示时间、发送状态（已发/待核实/未通过）、正文摘要与直达原动态链接。
+- **补齐扩展市场标签（Issue #1，感谢 @Phantivia）**：在 `package.json` 的 `cortico.tags` 按官方词表声明 `["video", "browser", "streaming", "internet", "unofficial-api"]`。
+
+验证：`pnpm test` 44/44；`pnpm check` 通过；`node scripts/build-webui.mjs` 与 `node scripts/export-describe.mjs` 通过。
+
 ## 0.4.2
 
 **修复 `judgeParticipation` 把搞笑/整活/萌宠视频误判为「现实实操」导致正常评论被硬拦的 Bug。**

@@ -292,6 +292,10 @@ export function mountDesk(ctx: WebUiPanelContext): void {
   const list = el('div', null, 'bw-list');
   root.append(list);
 
+  const dynamics = el('div', null, 'bw-roam');
+  dynamics.hidden = true;
+  root.append(dynamics);
+
   const roam = el('div', null, 'bw-roam');
   root.append(roam);
 
@@ -446,12 +450,70 @@ export function mountDesk(ctx: WebUiPanelContext): void {
       ['今日回复', `${snap.usage.repliesToday}/${snap.usage.repliesLimit}`, false],
       ['今日主动', `${snap.usage.proactiveToday}/${snap.usage.proactiveLimit}`, false],
       ['今日闲逛', `${snap.usage.roamToday}/${snap.usage.roamLimit}`, false],
+      ...(snap.usage.dynamicsPublishing
+        ? [
+            [
+              '今日动态',
+              `${snap.usage.dynamicsToday ?? 0}/${snap.usage.dynamicsLimit ?? 0}`,
+              (snap.usage.dynamicsUnknown ?? 0) > 0,
+            ] as [string, string, boolean],
+          ]
+        : []),
     ];
     for (const [k, v, warn] of items) {
       const m = el('div', null, 'bw-metric');
       if (warn) m.dataset.tone = 'warn';
       m.append(el('span', k), el('strong', v));
       overview.append(m);
+    }
+  }
+
+  function renderDynamics(snap: TimelineSnapshot): void {
+    dynamics.textContent = '';
+    const recent = snap.dynamicsRecent ?? [];
+    if (!snap.usage.dynamicsPublishing && !recent.length) {
+      dynamics.hidden = true;
+      return;
+    }
+    dynamics.hidden = false;
+    const headerText = snap.usage.dynamicsPublishing
+      ? `最近动态（今日 ${snap.usage.dynamicsToday ?? 0}/${snap.usage.dynamicsLimit ?? 0}${
+          (snap.usage.dynamicsUnknown ?? 0) > 0 ? ` · ${snap.usage.dynamicsUnknown} 条待核实` : ''
+        }）`
+      : '最近动态';
+    dynamics.append(el('h3', headerText));
+    if (!recent.length) {
+      dynamics.append(el('p', '还没有发过动态。', 'bw-muted'));
+      return;
+    }
+    for (const d of recent) {
+      const statusLabel =
+        d.status === 'sent'
+          ? '已发'
+          : d.status === 'unknown'
+            ? '待核实'
+            : d.status === 'sending'
+              ? '发送中'
+              : d.status === 'rejected'
+                ? '未通过'
+                : '草稿';
+      const row = el('div', null, 'bw-roam-row');
+      row.append(el('time', when(d.at)));
+      const textSpan = el(
+        'span',
+        `${statusLabel}${d.autonomous ? '（自主）' : ''} · ${short(d.text, 140)}${
+          d.detail && d.status !== 'sent' ? ` · ${short(d.detail, 80)}` : ''
+        }`,
+      );
+      if (d.url) {
+        const link = el('a', ' 查看原动态') as HTMLAnchorElement;
+        link.href = d.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        textSpan.append(link);
+      }
+      row.append(textSpan);
+      dynamics.append(row);
     }
   }
 
@@ -517,6 +579,7 @@ export function mountDesk(ctx: WebUiPanelContext): void {
     } else {
       for (const c of snap.cards) list.append(cardNode(c));
     }
+    renderDynamics(snap);
     renderRoam(snap);
   }
 
