@@ -21,6 +21,7 @@
  */
 
 import { cpus } from 'node:os';
+import { dirname } from 'node:path';
 
 import { probeVideo, DEFAULT_FFMPEG, DEFAULT_FFPROBE } from './probe.js';
 import { resolveInput } from './fetch.js';
@@ -246,7 +247,7 @@ export async function runStoryboard(opts) {
     scanPrints = scan.printsRaw;
     printFps = info.fps;
   }
-  if (cache && !scan.cached && !precomputed) await pruneStorage();
+  if (cache && !scan.cached && !precomputed) await pruneStorage({ keepMedia: dirname(input) });
   mark('scan');
 
   if (isOwned()) keepAlive();
