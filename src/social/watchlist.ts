@@ -9,6 +9,14 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+/** 在 UP 主合集里的位置（只存位置，不存整张表）。 */
+export interface WatchlistSeason {
+  id: string;
+  title: string;
+  index: number;
+  total: number;
+}
+
 export interface WatchlistItem {
   id: string;
   bvid: string;
@@ -17,10 +25,14 @@ export interface WatchlistItem {
   author?: string;
   /** 看到第几 P（默认 1）。 */
   part?: number;
+  /** 一共几 P（加入时顺手记下，看完时据此提示下一 P）。 */
+  totalParts?: number;
   /** 看到第几秒（续看进度）。 */
   atSec?: number;
   /** 为什么想看 / 上次看到哪。 */
   note?: string;
+  /** 属于哪个合集、第几集。 */
+  season?: WatchlistSeason;
   status: 'todo' | 'done';
   addedAt: string;
   updatedAt: string;
@@ -32,11 +44,23 @@ export interface WatchlistUpsert {
   title?: string;
   author?: string;
   part?: number;
+  totalParts?: number;
   atSec?: number;
   note?: string;
+  season?: WatchlistSeason;
 }
 
 const MAX_ITEMS = 100;
+
+function cleanSeason(s: WatchlistSeason | undefined): WatchlistSeason | undefined {
+  if (!s || !s.id || !(s.index >= 1) || !(s.total >= s.index)) return undefined;
+  return {
+    id: String(s.id).slice(0, 32),
+    title: String(s.title ?? '').trim().slice(0, 120),
+    index: Math.trunc(s.index),
+    total: Math.trunc(s.total),
+  };
+}
 
 export class Watchlist {
   private readonly file: string;
@@ -115,6 +139,9 @@ export class Watchlist {
       if (input.title?.trim()) hit.title = input.title.trim().slice(0, 160);
       if (input.author?.trim()) hit.author = input.author.trim().slice(0, 80);
       if (typeof input.part === 'number' && input.part >= 1) hit.part = Math.trunc(input.part);
+      if (typeof input.totalParts === 'number' && input.totalParts >= 1) hit.totalParts = Math.trunc(input.totalParts);
+      const season = cleanSeason(input.season);
+      if (season) hit.season = season;
       if (typeof input.atSec === 'number' && input.atSec >= 0) hit.atSec = Math.round(input.atSec);
       if (input.note !== undefined) hit.note = String(input.note).trim().slice(0, 240);
       hit.status = 'todo';
@@ -130,8 +157,12 @@ export class Watchlist {
       title: String(input.title ?? '').trim().slice(0, 160) || bvid,
       ...(input.author?.trim() ? { author: input.author.trim().slice(0, 80) } : {}),
       ...(typeof input.part === 'number' && input.part >= 1 ? { part: Math.trunc(input.part) } : {}),
+      ...(typeof input.totalParts === 'number' && input.totalParts >= 1
+        ? { totalParts: Math.trunc(input.totalParts) }
+        : {}),
       ...(typeof input.atSec === 'number' && input.atSec >= 0 ? { atSec: Math.round(input.atSec) } : {}),
       ...(input.note?.trim() ? { note: input.note.trim().slice(0, 240) } : {}),
+      ...(cleanSeason(input.season) ? { season: cleanSeason(input.season) } : {}),
       status: 'todo',
       addedAt: now,
       updatedAt: now,
@@ -151,6 +182,14 @@ export class Watchlist {
     hit.updatedAt = new Date().toISOString();
     this.save();
     return structuredClone(hit);
+  }
+
+  /** 按条目 id 或 bvid 找一条（不改状态）。 */
+  find(idOrBvid: string): WatchlistItem | null {
+    const key = String(idOrBvid ?? '').trim().toLowerCase();
+    if (!key) return null;
+    const hit = this.items.find((x) => x.id.toLowerCase() === key || x.bvid.toLowerCase() === key);
+    return hit ? structuredClone(hit) : null;
   }
 
   /** 删除一条（支持传条目 id 或 bvid）。 */

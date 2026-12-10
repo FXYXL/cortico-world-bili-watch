@@ -99,12 +99,17 @@ function buildLogin(ctx: WebUiPanelContext, onChanged: () => void): LoginBox {
   const qrBox = el('div', null, 'bw-qr');
   const row = el('div', null, 'bw-login-row');
   const msg = el('div', null, 'bw-login-msg');
+  const renewText = el('div', null, 'bw-login-renew');
+  const rateText = el('div', null, 'bw-login-rate');
+  rateText.hidden = true;
 
   const btnCheck = el('button', '检查登录');
   const btnQr = el('button', '获取二维码');
+  const btnRenew = el('button', '立即续期');
   const btnLogout = el('button', '退出登录');
-  row.append(btnCheck, btnQr, btnLogout);
-  node.append(head, qrBox, row, msg);
+  btnRenew.hidden = true;
+  row.append(btnCheck, btnQr, btnRenew, btnLogout);
+  node.append(head, rateText, renewText, qrBox, row, msg);
 
   let cookie = false;
   let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -133,6 +138,23 @@ function buildLogin(ctx: WebUiPanelContext, onChanged: () => void): LoginBox {
           : '有凭据，但还没核验过账号（可能已过期）';
       btnLogout.hidden = !cookie;
       if (!cookie) qrBox.textContent = '';
+
+      const renew = state.autoRenew;
+      btnRenew.hidden = !cookie || !renew?.hasToken;
+      renewText.textContent = !cookie || !renew
+        ? ''
+        : renew.needsRescan
+          ? `自动续期：救不回来了，需要重新扫码。${renew.lastResult ?? ''}`
+          : renew.hasToken
+            ? `自动续期：已开启${renew.lastRefreshAt ? ` · 上次续期 ${new Date(renew.lastRefreshAt).toLocaleString()}` : ''}`
+            : '自动续期：未开启（这份登录没有续期凭据，重新扫码一次即可开启）';
+      renewText.dataset.tone = renew?.needsRescan ? 'bad' : renew?.hasToken ? 'ok' : 'warn';
+
+      const rate = state.rateLimit;
+      rateText.hidden = !rate?.cooling;
+      rateText.textContent = rate?.cooling
+        ? `B站风控冷却中（${rate.lastSignal ?? '风控'}）：所有 B 站接口暂停，约 ${Math.max(1, Math.ceil(rate.remainingSec / 60))} 分钟后自动恢复。`
+        : '';
       node.title = state.cookieSecret ? `凭据变量：${state.cookieSecret}` : '';
     },
     async check(quiet = false) {
@@ -215,6 +237,21 @@ function buildLogin(ctx: WebUiPanelContext, onChanged: () => void): LoginBox {
       });
   });
 
+  btnRenew.addEventListener('click', () => {
+    btnRenew.disabled = true;
+    say('正在续期…');
+    void ctx
+      .invoke<{ lastResult?: string | null; needsRescan?: boolean }>('renew-login')
+      .then((r) => {
+        say(r?.lastResult ?? '已检查', Boolean(r?.needsRescan));
+        onChanged();
+      })
+      .catch((e) => say((e as Error).message, true))
+      .finally(() => {
+        btnRenew.disabled = false;
+      });
+  });
+
   btnLogout.addEventListener('click', () => {
     void ctx
       .invoke<{ ok?: boolean; note?: string; error?: string }>('logout')
@@ -225,6 +262,141 @@ function buildLogin(ctx: WebUiPanelContext, onChanged: () => void): LoginBox {
   });
 
   return box;
+}
+
+/* ------------------------------------------------------------------ 主人账号登录 */
+
+interface OwnerState {
+  enabled?: boolean;
+  loggedIn?: boolean;
+  account?: { id: string; name: string } | null;
+  mismatch?: boolean;
+  secret?: string;
+  autoRenew?: { hasToken?: boolean; needsRescan?: boolean };
+}
+
+/**
+ * 「读主人的观看历史」用的第二份登录。和上面鱼自己的登录卡分开：
+ * 这份只读历史，扫的是**主人自己的号**。
+ */
+function buildOwnerLogin(ctx: WebUiPanelContext): { node: HTMLElement; refresh(): void } {
+  const node = el('div', null, 'bw-login bw-owner-login');
+  const head = el('div', null, 'bw-login-head');
+  const stateText = el('span', '', 'bw-muted');
+  head.append(el('strong', '主人账号（只读观看历史）'), stateText);
+  const qrBox = el('div', null, 'bw-qr');
+  const row = el('div', null, 'bw-login-row');
+  const msg = el('div', null, 'bw-login-msg');
+  const btnQr = el('button', '用我的号扫码');
+  const btnLogout = el('button', '退出主人账号');
+  row.append(btnQr, btnLogout);
+  node.append(
+    head,
+    el(
+      'p',
+      '这里扫的是你自己的 B站号，不是鱼的号。这份登录只用来读你的观看历史，不发评论、不点赞、不发私信。',
+      'bw-section-note',
+    ),
+    qrBox,
+    row,
+    msg,
+  );
+
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  const stop = () => {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = null;
+  };
+  ctx.signal.addEventListener('abort', stop);
+  const say = (text: string, bad = false) => {
+    msg.textContent = text;
+    msg.dataset.tone = bad ? 'bad' : 'ok';
+  };
+
+  const refresh = () => {
+    void ctx
+      .invoke<OwnerState>('owner-state')
+      .then((s) => {
+        const logged = Boolean(s?.loggedIn);
+        node.dataset.state = !logged ? 'none' : s?.mismatch ? 'unverified' : s?.account ? 'ok' : 'unverified';
+        stateText.textContent = !s?.enabled
+          ? '「读主人的观看历史」没开，扫了也不会读'
+          : !logged
+            ? '还没扫码'
+            : s.mismatch
+              ? `扫的是「${s.account?.name ?? '?'}」，和要 @ 的主人 UID 不一致，请换主人的号扫`
+              : s.account
+                ? `已登录：${s.account.name}${s.autoRenew?.hasToken ? ' · 自动续期已开启' : ''}`
+                : '有登录，但核验没通过（可能已过期，重新扫码）';
+        btnLogout.hidden = !logged;
+        node.title = s?.secret ? `凭据变量：${s.secret}` : '';
+      })
+      .catch((e) => say((e as Error).message, true));
+  };
+
+  btnQr.addEventListener('click', () => {
+    btnQr.disabled = true;
+    say('正在生成二维码…');
+    void ctx
+      .invoke<{ image?: string; key?: string; url?: string; error?: string }>('owner-qr-start')
+      .then((r) => {
+        if (!r || r.error) {
+          say(`生成失败：${r?.error ?? '未知错误'}`, true);
+          return;
+        }
+        qrBox.textContent = '';
+        if (r.image) {
+          const img = el('img') as HTMLImageElement;
+          img.src = r.image;
+          img.alt = '主人账号登录二维码';
+          img.width = 220;
+          qrBox.append(img);
+        } else if (r.url) {
+          const a = el('a', '改用手机打开这个登录链接') as HTMLAnchorElement;
+          a.href = r.url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          qrBox.append(a);
+        }
+        say('用你自己的 B站 App 扫码');
+        stop();
+        pollTimer = setInterval(() => {
+          void ctx
+            .invoke<{ status?: string; message?: string; account?: string }>('owner-qr-poll', [r.key])
+            .then((p) => {
+              if (!p) return;
+              if (p.status === 'success') {
+                stop();
+                qrBox.textContent = '';
+                say(`登录成功${p.account ? `：${p.account}` : ''}`);
+                refresh();
+              } else if (p.status === 'scanned') {
+                say('已扫码，请在手机上确认');
+              } else if (p.status === 'expired') {
+                stop();
+                say('二维码过期了，重新获取', true);
+              } else if (p.status === 'error') {
+                stop();
+                qrBox.textContent = '';
+                say(p.message ?? '登录失败', true);
+                refresh();
+              }
+            });
+        }, 2000);
+      })
+      .finally(() => {
+        btnQr.disabled = false;
+      });
+  });
+
+  btnLogout.addEventListener('click', () => {
+    void ctx.invoke<{ ok?: boolean; note?: string; error?: string }>('owner-logout').then((r) => {
+      say(r?.ok ? (r.note ?? '已退出') : (r?.error ?? '退出失败'), !r?.ok);
+      refresh();
+    });
+  });
+
+  return { node, refresh };
 }
 
 /* ------------------------------------------------------------------ 记录页 */
@@ -602,7 +774,7 @@ function sectionOf(path: string): string {
   if (key.startsWith('engage.')) return 'engage';
   if (key.startsWith('roaming.')) return 'roam';
   if (key.startsWith('focus.')) return 'focus';
-  if (key.startsWith('recommend.')) return 'recommend';
+  if (key.startsWith('recommend.') || key.startsWith('ownerHistory.')) return 'recommend';
   if (key.startsWith('dm.')) return 'dm';
   if (key.startsWith('watch.')) return 'watch';
   if (key.startsWith('dynamics.')) return 'dynamics';
@@ -668,6 +840,7 @@ export function mountSettings(ctx: WebUiPanelContext): void {
   }
 
   const sections: Record<string, HTMLDetailsElement> = {};
+  const ownerLogin = buildOwnerLogin(ctx);
   // **默认全部收起**：点开哪张卡就看哪组，别一进来糊一屏字段。
   const defs: Array<[string, string, string, boolean]> = [
     ['read', '看视频', '清晰度、出图预算、没有字幕时的语音识别。', false],
@@ -823,6 +996,12 @@ export function mountSettings(ctx: WebUiPanelContext): void {
     box.append(el('summary', title));
     if (id === 'roam') box.append(presets());
     box.append(el('p', note, 'bw-section-note'));
+    if (id === 'recommend') {
+      // 卡片收起时不去核验主人的号：点开才查
+      box.addEventListener('toggle', () => {
+        if (box.open) ownerLogin.refresh();
+      });
+    }
     sections[id] = box;
     root.append(box);
   }
@@ -847,6 +1026,8 @@ export function mountSettings(ctx: WebUiPanelContext): void {
       const target = id === 'login' ? loginFields : (sections[id] ?? sections.advanced);
       target.append(fieldRow(path, prop as Prop));
     }
+    // 主人账号登录卡放在「推荐给我」那几项下面（字段每次重载都会重新追加，所以它也跟着挪到最后）
+    sections.recommend?.append(ownerLogin.node);
     dirty.clear();
     markDirty();
     // 档位是从值反推的：重载后重新算一次，保存后 / 下次进面板都能回显当前状态
@@ -1545,7 +1726,8 @@ export function mountDigest(ctx: WebUiPanelContext): void {
 
           const metaBits: string[] = [];
           if (it.author) metaBits.push(it.author);
-          if (it.part && it.part > 1) metaBits.push(`P${it.part}`);
+          if (it.part && it.part > 1) metaBits.push(`P${it.part}${it.totalParts ? `/${it.totalParts}` : ''}`);
+          if (it.season) metaBits.push(`合集 ${it.season.index}/${it.season.total}`);
           if (it.atSec && it.atSec > 0) {
             metaBits.push(`看到 ${Math.floor(it.atSec / 60)}:${String(it.atSec % 60).padStart(2, '0')}`);
           }

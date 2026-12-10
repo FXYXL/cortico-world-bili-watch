@@ -149,6 +149,16 @@ export interface TimelineSnapshot {
     dynamics?: string;
     /** 当前写登录的变量名（登录卡 title 用）。 */
     cookieSecret?: string;
+    /** 登录自动续期状态。 */
+    autoRenew?: {
+      hasToken: boolean;
+      lastCheckAt: string | null;
+      lastRefreshAt: string | null;
+      lastResult: string | null;
+      needsRescan: boolean;
+    };
+    /** 风控熔断状态。 */
+    rateLimit?: { cooling: boolean; until: number; remainingSec: number; hits: number; lastSignal: string | null };
   };
   /** 关联的最近闲逛轮次（面板底部用）。 */
   roamingRecent: Array<{

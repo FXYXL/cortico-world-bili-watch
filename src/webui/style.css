@@ -79,6 +79,12 @@
 .bw-login-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
 .bw-login-msg { font-size: 12px; opacity: .85; }
 .bw-login-msg[data-tone="bad"] { color: var(--bw-bad); opacity: 1; }
+.bw-login-renew { font-size: 12px; opacity: .8; margin-top: 8px; }
+.bw-login-renew:empty { display: none; }
+.bw-login-renew[data-tone="bad"] { color: var(--bw-bad); opacity: 1; }
+.bw-login-renew[data-tone="warn"] { color: var(--bw-warn); }
+.bw-owner-login { margin-block: 12px; }
+.bw-login-rate { font-size: 12px; margin-top: 8px; padding: 8px 12px; border-radius: 12px; color: var(--bw-bad); background: color-mix(in srgb, var(--bw-bad) 10%, transparent); }
 
 /* 工具条 / 筛选 */
 .bw-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 18px; }

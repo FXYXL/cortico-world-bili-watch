@@ -162,6 +162,21 @@ export interface RecommendConfig {
   maxDaily: number;
 }
 
+/**
+ * 读主人的 B 站观看历史（默认关）。
+ *
+ * 历史接口只认当前登录的号，鱼的号读不到主人的历史，所以要主人单独扫码一次。
+ * 这份登录只用来读历史，见 `social/owner-history.ts`。
+ */
+export interface OwnerHistoryConfig {
+  /** 总开关。默认关。 */
+  enabled: boolean;
+  /** 主人那份登录存在哪个变量里。 */
+  cookieSecret: string;
+  /** 推荐前查一下：主人看过的视频不推。 */
+  skipWatched: boolean;
+}
+
 export interface DynamicsConfig {
   /** 动态功能总开关。 */
   enabled: boolean;
@@ -261,6 +276,7 @@ export interface BiliWatchConfig {
   roaming: RoamingConfig;
   focus: FocusConfig;
   recommend: RecommendConfig;
+  ownerHistory: OwnerHistoryConfig;
   dynamics: DynamicsConfig;
   posting: PostingConfig;
   engage: EngageConfig;
@@ -291,6 +307,8 @@ export interface BiliWatchConfig {
     zoomFromStream: boolean;
     /** 读视频时带弹幕（probe 速览 / zoom 该段原文）。 */
     danmaku: boolean;
+    /** probe 时附上 B 站官方 AI 总结（分段提纲 + 时间戳）。 */
+    aiSummary: boolean;
   };
 
   /** B 站私信 */
@@ -435,6 +453,13 @@ export const BILI_WATCH_DEFAULTS: BiliWatchConfig = {
     maxDaily: 3,
   },
 
+  // 主人的观看历史：默认关，要主人单独扫码
+  ownerHistory: {
+    enabled: false,
+    cookieSecret: 'BILI_WATCH_OWNER_COOKIE',
+    skipWatched: true,
+  },
+
   // 动态默认只读不发 —— 发动态是内容生产，风险比评论高
   dynamics: {
     enabled: false,
@@ -492,6 +517,7 @@ export const BILI_WATCH_DEFAULTS: BiliWatchConfig = {
     segment: 300,
     zoomFromStream: false,
     danmaku: true,
+    aiSummary: true,
   },
 
   dm: {

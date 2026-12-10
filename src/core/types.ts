@@ -11,6 +11,8 @@
  * 这一条不是洁癖：`cid` 错一位就会取到**另一个视频的流**，而画面看起来完全正常。
  */
 
+import type { VideoSeason } from './season.ts';
+
 /** 视频标识：BV 号或 av 号，统一成 `BV…` / `av…` 两种前缀写法。 */
 export type VideoId = string;
 
@@ -56,6 +58,8 @@ export interface Video {
   cover: string;
   url: string;
   parts: VideoPart[];
+  /** UP 主合集里的位置（不在合集里就没有）。见 `core/season.ts`。 */
+  season?: VideoSeason;
 }
 
 export interface Account {

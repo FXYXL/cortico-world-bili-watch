@@ -731,6 +731,8 @@ const socialTools = [
       '- action=toview: your Watch Later (稍后再看) list (requires login).',
       '- action=fav_folders: list created favorite folders (mid optional: omit for self, or "owner" for the focus/owner UID).',
       '- action=fav_videos: read videos in a favorite folder (pass mediaId).',
+      '- action=owner_history: what the OWNER has watched recently on their own account, with progress',
+      '  (only when the owner turned it on and scanned in; it is private, never quote it in public comments).',
       'Pass roamId when browsing during a roaming session.',
     ].join('\n'),
     parameters: {
@@ -739,7 +741,7 @@ const socialTools = [
       properties: {
         action: {
           type: 'string',
-          enum: ['feed', 'popular', 'related', 'toview', 'fav_folders', 'fav_videos'],
+          enum: ['feed', 'popular', 'related', 'toview', 'fav_folders', 'fav_videos', 'owner_history'],
         },
         video: {
           type: 'string',
@@ -821,7 +823,8 @@ const socialTools = [
       'Your personal local watch-later notebook for continuing long videos, multi-part series, or interesting finds next time:',
       '- action=list: view saved items (filter=todo|done|all, default todo). Call on demand — do not prefetch.',
       '- action=add: save or update a video with optional part, atSec (resume position in seconds), title, author, and note.',
-      '- action=done: mark an item finished (pass video/id).',
+      '- action=done: mark an item finished (pass video/id). The reply names the next part (分P) or the next',
+      '  episode of the UP\'s collection (合集) if there is one; pass follow=true to also save that next one.',
       '- action=remove: remove an item (pass video/id).',
     ].join('\n'),
     parameters: {
@@ -840,6 +843,10 @@ const socialTools = [
         part: { type: 'integer', minimum: 1, description: 'For add: current part number (分P).' },
         atSec: { type: 'number', minimum: 0, description: 'For add: resume position in seconds.' },
         note: { type: 'string', maxLength: 240, description: 'For add: why you saved it or where you left off.' },
+        follow: {
+          type: 'boolean',
+          description: 'For done: also save the next part / next collection episode to the notebook.',
+        },
         limit: { type: 'integer', minimum: 1, maximum: 50, description: 'For list (default 20).' },
       },
       required: ['action'],

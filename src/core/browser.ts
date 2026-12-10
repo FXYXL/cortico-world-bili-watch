@@ -294,6 +294,8 @@ export class BilibiliBrowserSender {
     private canPublish: () => boolean = () => true,
     private background: () => boolean = () => true,
     private cacheMB: () => number = () => 128,
+    /** 官网登录窗口里拿到的续期凭据（`localStorage.ac_time_value`）。 */
+    private saveRefreshToken: (token: string) => void = () => {},
   ) {}
   reset() {
     if (this.controller.signal.aborted) this.controller = new AbortController();
@@ -383,6 +385,21 @@ export class BilibiliBrowserSender {
       throw new BiliError('官网账号与登录资料不一致，未保存，请核对登录。', 'auth');
     const cookie = cleanCookie([...allowed].map(([k, v]) => k + '=' + v).join(';'));
     this.saveCookie(cookie);
+    // 官网把续期凭据放在 localStorage。拿走后从这个浏览器里删掉：续期由插件统一做，
+    // 否则官网页面自己续一次，插件手里的 cookie 和凭据就同时作废了。
+    try {
+      const page = context.pages().find((p) => p.url().startsWith(ORIGIN)) ?? context.pages()[0];
+      const token = page
+        ? await page.evaluate(() => {
+            const v = localStorage.getItem('ac_time_value') || '';
+            if (v) localStorage.removeItem('ac_time_value');
+            return v;
+          })
+        : '';
+      if (/^[0-9A-Za-z_-]{8,200}$/.test(token)) this.saveRefreshToken(token);
+    } catch {
+      /* 拿不到只是不能自动续期 */
+    }
     await context.close();
     this.context = undefined;
     this.loginOpen = false;

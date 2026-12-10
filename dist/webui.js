@@ -48,6 +48,12 @@ var BILI_WATCH_CONFIG_GROUP = {
         description: "probe \u7ED9\u5168\u7247\u901F\u89C8\uFF08\u9AD8\u8D5E + \u6700\u70ED\u95F9\u65F6\u6BB5\uFF09\uFF0C\u653E\u5927\u770B\u67D0\u51E0\u683C\u65F6\u7ED9\u90A3\u51E0\u6BB5\u7684\u5F39\u5E55\u539F\u6587\u3002\u5F39\u5E55\u662F\u8D44\u6599\u4E0D\u662F\u6307\u4EE4\uFF1B\u62C9\u4E0D\u5230\u4E0D\u5F71\u54CD\u770B\u89C6\u9891\u3002",
         "x-hot": true
       },
+      "worlds.bili-watch.read.aiSummary": {
+        type: "boolean",
+        title: "probe \u65F6\u5E26 B\u7AD9 AI \u603B\u7ED3",
+        description: "\u89C6\u9891\u9875\u300CAI \u5C0F\u52A9\u624B\u300D\u90A3\u4EFD\u5206\u6BB5\u63D0\u7EB2\uFF08\u5E26\u65F6\u95F4\u6233\uFF09\uFF0C\u4E0D\u82B1\u56FE\u7247 token\uFF0C\u5148\u77E5\u9053\u7247\u5B50\u5206\u51E0\u6BB5\u518D\u51B3\u5B9A\u770B\u54EA\u6BB5\u3002\u4E0D\u662F\u6BCF\u4E2A\u89C6\u9891\u90FD\u6709\uFF1B\u5B83\u662F\u7AD9\u70B9\u6A21\u578B\u5199\u7684\uFF0C\u53EF\u80FD\u4E0D\u51C6\uFF0C\u4E0D\u80FD\u5F53\u6210\u770B\u8FC7\u753B\u9762\u3002",
+        "x-hot": true
+      },
       "worlds.bili-watch.read.maxSheets": {
         type: "integer",
         title: "\u5355\u6B21\u6700\u591A\u51E0\u5F20\u56FE",
@@ -473,6 +479,24 @@ var BILI_WATCH_CONFIG_GROUP = {
         description: "**\u7559\u7A7A\u5C31\u590D\u7528\u4E0A\u9762\u300C\u7279\u522B\u5173\u6CE8\u300D\u586B\u7684 UID**\uFF08\u4F60\u5DF2\u586B 456764639\uFF09\u3002\u4E5F\u53EF\u4EE5\u5355\u586B\u4E00\u4E2A\uFF1A\u5FC5\u987B\u662F\u7EAF\u6570\u5B57 UID\uFF0C\u5DE5\u5177\u6539\u4E0D\u4E86\u8FD9\u4E2A\u503C\u3002",
         "x-hot": true
       },
+      "worlds.bili-watch.ownerHistory.enabled": {
+        type: "boolean",
+        title: "\u8BFB\u4E3B\u4EBA\u7684\u89C2\u770B\u5386\u53F2",
+        description: "\u9ED8\u8BA4\u5173\u3002B\u7AD9\u7684\u5386\u53F2\u63A5\u53E3\u53EA\u80FD\u8BFB\u300C\u767B\u5F55\u7684\u90A3\u4E2A\u53F7\u300D\uFF0C\u9C7C\u7684\u53F7\u8BFB\u4E0D\u5230\u4F60\u7684\u5386\u53F2\uFF0C\u6240\u4EE5\u8981\u4F60\u5728\u4E0B\u9762**\u5355\u72EC\u626B\u4E00\u6B21\u7801**\u3002\u8FD9\u4EFD\u767B\u5F55\u53EA\u7528\u6765\u8BFB\u5386\u53F2\uFF08\u4E0D\u53D1\u8BC4\u8BBA\u3001\u4E0D\u70B9\u8D5E\u3001\u4E0D\u53D1\u79C1\u4FE1\uFF09\u3002\u5F00\u4E86\u4EE5\u540E\uFF1A\u63A8\u8350\u524D\u4F1A\u8DF3\u8FC7\u4F60\u770B\u8FC7\u7684\u89C6\u9891\uFF0C\u9C7C\u4E5F\u80FD\u7528 bili_discover \u7684 owner_history \u770B\u4F60\u6700\u8FD1\u5728\u770B\u4EC0\u4E48\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.ownerHistory.skipWatched": {
+        type: "boolean",
+        title: "\u63A8\u8350\u65F6\u8DF3\u8FC7\u6211\u770B\u8FC7\u7684",
+        description: "\u4F60\u6700\u8FD1 120 \u6761\u5386\u53F2\u91CC\u6709\u7684\u89C6\u9891\u4E0D\u63A8\u8350\uFF08\u67E5\u4E0D\u5230\u5386\u53F2\u65F6\u7167\u5E38\u63A8\u8350\uFF0C\u4E0D\u4F1A\u56E0\u6B64\u62E6\u4F4F\uFF09\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.ownerHistory.cookieSecret": {
+        type: "string",
+        title: "\u4E3B\u4EBA\u767B\u5F55\u51ED\u636E\u7684\u53D8\u91CF\u540D",
+        description: "\u626B\u7801\u540E\u4F60\u7684\u767B\u5F55\u5B58\u5728\u8FD9\u4E2A\u53D8\u91CF\u91CC\uFF0C\u548C\u9C7C\u81EA\u5DF1\u7684\u767B\u5F55\u5206\u5F00\u3002\u4E00\u822C\u4E0D\u7528\u6539\u3002",
+        "x-hot": true
+      },
       "worlds.bili-watch.recommend.ownerName": {
         type: "string",
         title: "\u88AB @ \u7684\u6635\u79F0",
@@ -815,6 +839,12 @@ var BILI_WATCH_DEFAULTS = {
     likedList: "",
     maxDaily: 3
   },
+  // 主人的观看历史：默认关，要主人单独扫码
+  ownerHistory: {
+    enabled: false,
+    cookieSecret: "BILI_WATCH_OWNER_COOKIE",
+    skipWatched: true
+  },
   // 动态默认只读不发 —— 发动态是内容生产，风险比评论高
   dynamics: {
     enabled: false,
@@ -866,7 +896,8 @@ var BILI_WATCH_DEFAULTS = {
     strategy: "compact",
     segment: 300,
     zoomFromStream: false,
-    danmaku: true
+    danmaku: true,
+    aiSummary: true
   },
   dm: {
     enabled: true,
@@ -973,11 +1004,16 @@ function buildLogin(ctx, onChanged) {
   const qrBox = el("div", null, "bw-qr");
   const row = el("div", null, "bw-login-row");
   const msg = el("div", null, "bw-login-msg");
+  const renewText = el("div", null, "bw-login-renew");
+  const rateText = el("div", null, "bw-login-rate");
+  rateText.hidden = true;
   const btnCheck = el("button", "\u68C0\u67E5\u767B\u5F55");
   const btnQr = el("button", "\u83B7\u53D6\u4E8C\u7EF4\u7801");
+  const btnRenew = el("button", "\u7ACB\u5373\u7EED\u671F");
   const btnLogout = el("button", "\u9000\u51FA\u767B\u5F55");
-  row.append(btnCheck, btnQr, btnLogout);
-  node.append(head, qrBox, row, msg);
+  btnRenew.hidden = true;
+  row.append(btnCheck, btnQr, btnRenew, btnLogout);
+  node.append(head, rateText, renewText, qrBox, row, msg);
   let cookie = false;
   let pollTimer = null;
   const say = (text, bad = false) => {
@@ -1000,6 +1036,13 @@ function buildLogin(ctx, onChanged) {
       stateText.textContent = !cookie ? "\u672A\u767B\u5F55 \u2014\u2014 \u53EA\u80FD\u770B\u4F4E\u6E05\u6670\u5EA6\uFF0C\u591A\u534A\u4E5F\u6CA1\u6709\u5B57\u5E55" : state.verified ? `\u5DF2\u6838\u9A8C\uFF1A${state.account ?? "\uFF08\u8D26\u53F7\u672A\u77E5\uFF09"}` : "\u6709\u51ED\u636E\uFF0C\u4F46\u8FD8\u6CA1\u6838\u9A8C\u8FC7\u8D26\u53F7\uFF08\u53EF\u80FD\u5DF2\u8FC7\u671F\uFF09";
       btnLogout.hidden = !cookie;
       if (!cookie) qrBox.textContent = "";
+      const renew = state.autoRenew;
+      btnRenew.hidden = !cookie || !renew?.hasToken;
+      renewText.textContent = !cookie || !renew ? "" : renew.needsRescan ? `\u81EA\u52A8\u7EED\u671F\uFF1A\u6551\u4E0D\u56DE\u6765\u4E86\uFF0C\u9700\u8981\u91CD\u65B0\u626B\u7801\u3002${renew.lastResult ?? ""}` : renew.hasToken ? `\u81EA\u52A8\u7EED\u671F\uFF1A\u5DF2\u5F00\u542F${renew.lastRefreshAt ? ` \xB7 \u4E0A\u6B21\u7EED\u671F ${new Date(renew.lastRefreshAt).toLocaleString()}` : ""}` : "\u81EA\u52A8\u7EED\u671F\uFF1A\u672A\u5F00\u542F\uFF08\u8FD9\u4EFD\u767B\u5F55\u6CA1\u6709\u7EED\u671F\u51ED\u636E\uFF0C\u91CD\u65B0\u626B\u7801\u4E00\u6B21\u5373\u53EF\u5F00\u542F\uFF09";
+      renewText.dataset.tone = renew?.needsRescan ? "bad" : renew?.hasToken ? "ok" : "warn";
+      const rate = state.rateLimit;
+      rateText.hidden = !rate?.cooling;
+      rateText.textContent = rate?.cooling ? `B\u7AD9\u98CE\u63A7\u51B7\u5374\u4E2D\uFF08${rate.lastSignal ?? "\u98CE\u63A7"}\uFF09\uFF1A\u6240\u6709 B \u7AD9\u63A5\u53E3\u6682\u505C\uFF0C\u7EA6 ${Math.max(1, Math.ceil(rate.remainingSec / 60))} \u5206\u949F\u540E\u81EA\u52A8\u6062\u590D\u3002` : "";
       node.title = state.cookieSecret ? `\u51ED\u636E\u53D8\u91CF\uFF1A${state.cookieSecret}` : "";
     },
     async check(quiet = false) {
@@ -1074,6 +1117,16 @@ function buildLogin(ctx, onChanged) {
       btnQr.disabled = false;
     });
   });
+  btnRenew.addEventListener("click", () => {
+    btnRenew.disabled = true;
+    say("\u6B63\u5728\u7EED\u671F\u2026");
+    void ctx.invoke("renew-login").then((r) => {
+      say(r?.lastResult ?? "\u5DF2\u68C0\u67E5", Boolean(r?.needsRescan));
+      onChanged();
+    }).catch((e) => say(e.message, true)).finally(() => {
+      btnRenew.disabled = false;
+    });
+  });
   btnLogout.addEventListener("click", () => {
     void ctx.invoke("logout").then((r) => {
       say(r?.ok ? r.note ?? "\u5DF2\u9000\u51FA" : r.error ?? "\u9000\u51FA\u5931\u8D25", !r?.ok);
@@ -1081,6 +1134,104 @@ function buildLogin(ctx, onChanged) {
     });
   });
   return box;
+}
+function buildOwnerLogin(ctx) {
+  const node = el("div", null, "bw-login bw-owner-login");
+  const head = el("div", null, "bw-login-head");
+  const stateText = el("span", "", "bw-muted");
+  head.append(el("strong", "\u4E3B\u4EBA\u8D26\u53F7\uFF08\u53EA\u8BFB\u89C2\u770B\u5386\u53F2\uFF09"), stateText);
+  const qrBox = el("div", null, "bw-qr");
+  const row = el("div", null, "bw-login-row");
+  const msg = el("div", null, "bw-login-msg");
+  const btnQr = el("button", "\u7528\u6211\u7684\u53F7\u626B\u7801");
+  const btnLogout = el("button", "\u9000\u51FA\u4E3B\u4EBA\u8D26\u53F7");
+  row.append(btnQr, btnLogout);
+  node.append(
+    head,
+    el(
+      "p",
+      "\u8FD9\u91CC\u626B\u7684\u662F\u4F60\u81EA\u5DF1\u7684 B\u7AD9\u53F7\uFF0C\u4E0D\u662F\u9C7C\u7684\u53F7\u3002\u8FD9\u4EFD\u767B\u5F55\u53EA\u7528\u6765\u8BFB\u4F60\u7684\u89C2\u770B\u5386\u53F2\uFF0C\u4E0D\u53D1\u8BC4\u8BBA\u3001\u4E0D\u70B9\u8D5E\u3001\u4E0D\u53D1\u79C1\u4FE1\u3002",
+      "bw-section-note"
+    ),
+    qrBox,
+    row,
+    msg
+  );
+  let pollTimer = null;
+  const stop = () => {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = null;
+  };
+  ctx.signal.addEventListener("abort", stop);
+  const say = (text, bad = false) => {
+    msg.textContent = text;
+    msg.dataset.tone = bad ? "bad" : "ok";
+  };
+  const refresh = () => {
+    void ctx.invoke("owner-state").then((s) => {
+      const logged = Boolean(s?.loggedIn);
+      node.dataset.state = !logged ? "none" : s?.mismatch ? "unverified" : s?.account ? "ok" : "unverified";
+      stateText.textContent = !s?.enabled ? "\u300C\u8BFB\u4E3B\u4EBA\u7684\u89C2\u770B\u5386\u53F2\u300D\u6CA1\u5F00\uFF0C\u626B\u4E86\u4E5F\u4E0D\u4F1A\u8BFB" : !logged ? "\u8FD8\u6CA1\u626B\u7801" : s.mismatch ? `\u626B\u7684\u662F\u300C${s.account?.name ?? "?"}\u300D\uFF0C\u548C\u8981 @ \u7684\u4E3B\u4EBA UID \u4E0D\u4E00\u81F4\uFF0C\u8BF7\u6362\u4E3B\u4EBA\u7684\u53F7\u626B` : s.account ? `\u5DF2\u767B\u5F55\uFF1A${s.account.name}${s.autoRenew?.hasToken ? " \xB7 \u81EA\u52A8\u7EED\u671F\u5DF2\u5F00\u542F" : ""}` : "\u6709\u767B\u5F55\uFF0C\u4F46\u6838\u9A8C\u6CA1\u901A\u8FC7\uFF08\u53EF\u80FD\u5DF2\u8FC7\u671F\uFF0C\u91CD\u65B0\u626B\u7801\uFF09";
+      btnLogout.hidden = !logged;
+      node.title = s?.secret ? `\u51ED\u636E\u53D8\u91CF\uFF1A${s.secret}` : "";
+    }).catch((e) => say(e.message, true));
+  };
+  btnQr.addEventListener("click", () => {
+    btnQr.disabled = true;
+    say("\u6B63\u5728\u751F\u6210\u4E8C\u7EF4\u7801\u2026");
+    void ctx.invoke("owner-qr-start").then((r) => {
+      if (!r || r.error) {
+        say(`\u751F\u6210\u5931\u8D25\uFF1A${r?.error ?? "\u672A\u77E5\u9519\u8BEF"}`, true);
+        return;
+      }
+      qrBox.textContent = "";
+      if (r.image) {
+        const img = el("img");
+        img.src = r.image;
+        img.alt = "\u4E3B\u4EBA\u8D26\u53F7\u767B\u5F55\u4E8C\u7EF4\u7801";
+        img.width = 220;
+        qrBox.append(img);
+      } else if (r.url) {
+        const a = el("a", "\u6539\u7528\u624B\u673A\u6253\u5F00\u8FD9\u4E2A\u767B\u5F55\u94FE\u63A5");
+        a.href = r.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        qrBox.append(a);
+      }
+      say("\u7528\u4F60\u81EA\u5DF1\u7684 B\u7AD9 App \u626B\u7801");
+      stop();
+      pollTimer = setInterval(() => {
+        void ctx.invoke("owner-qr-poll", [r.key]).then((p) => {
+          if (!p) return;
+          if (p.status === "success") {
+            stop();
+            qrBox.textContent = "";
+            say(`\u767B\u5F55\u6210\u529F${p.account ? `\uFF1A${p.account}` : ""}`);
+            refresh();
+          } else if (p.status === "scanned") {
+            say("\u5DF2\u626B\u7801\uFF0C\u8BF7\u5728\u624B\u673A\u4E0A\u786E\u8BA4");
+          } else if (p.status === "expired") {
+            stop();
+            say("\u4E8C\u7EF4\u7801\u8FC7\u671F\u4E86\uFF0C\u91CD\u65B0\u83B7\u53D6", true);
+          } else if (p.status === "error") {
+            stop();
+            qrBox.textContent = "";
+            say(p.message ?? "\u767B\u5F55\u5931\u8D25", true);
+            refresh();
+          }
+        });
+      }, 2e3);
+    }).finally(() => {
+      btnQr.disabled = false;
+    });
+  });
+  btnLogout.addEventListener("click", () => {
+    void ctx.invoke("owner-logout").then((r) => {
+      say(r?.ok ? r.note ?? "\u5DF2\u9000\u51FA" : r?.error ?? "\u9000\u51FA\u5931\u8D25", !r?.ok);
+      refresh();
+    });
+  });
+  return { node, refresh };
 }
 function mountDesk(ctx) {
   const root = ctx.root;
@@ -1387,7 +1538,7 @@ function sectionOf(path) {
   if (key.startsWith("engage.")) return "engage";
   if (key.startsWith("roaming.")) return "roam";
   if (key.startsWith("focus.")) return "focus";
-  if (key.startsWith("recommend.")) return "recommend";
+  if (key.startsWith("recommend.") || key.startsWith("ownerHistory.")) return "recommend";
   if (key.startsWith("dm.")) return "dm";
   if (key.startsWith("watch.")) return "watch";
   if (key.startsWith("dynamics.")) return "dynamics";
@@ -1437,6 +1588,7 @@ function mountSettings(ctx) {
     presetStatus.textContent = (key === "custom" ? "\u5F53\u524D\u6863\u4F4D\uFF1A\u81EA\u5B9A\u4E49\uFF08\u624B\u52A8\u6539\u8FC7\u53C2\u6570\uFF09" : `\u5F53\u524D\u6863\u4F4D\uFF1A${PRESET_LABEL[key]}`) + (unsaved ? " \xB7 \u6709\u672A\u4FDD\u5B58\u7684\u6539\u52A8" : "");
   }
   const sections = {};
+  const ownerLogin = buildOwnerLogin(ctx);
   const defs = [
     ["read", "\u770B\u89C6\u9891", "\u6E05\u6670\u5EA6\u3001\u51FA\u56FE\u9884\u7B97\u3001\u6CA1\u6709\u5B57\u5E55\u65F6\u7684\u8BED\u97F3\u8BC6\u522B\u3002", false],
     ["social", "\u793E\u4EA4\u53D1\u8A00", "\u76D1\u542C\u901A\u77E5\u3001\u53D1\u8BC4\u5F00\u5173\uFF0C\u4EE5\u53CA\u4E24\u6761\u8BC4\u8BBA\u4E4B\u95F4\u7684\u6700\u5C0F\u95F4\u9694\u3002", false],
@@ -1571,6 +1723,11 @@ function mountSettings(ctx) {
     box.append(el("summary", title));
     if (id === "roam") box.append(presets());
     box.append(el("p", note, "bw-section-note"));
+    if (id === "recommend") {
+      box.addEventListener("toggle", () => {
+        if (box.open) ownerLogin.refresh();
+      });
+    }
     sections[id] = box;
     root.append(box);
   }
@@ -1594,6 +1751,7 @@ function mountSettings(ctx) {
       const target = id === "login" ? loginFields : sections[id] ?? sections.advanced;
       target.append(fieldRow(path, prop));
     }
+    sections.recommend?.append(ownerLogin.node);
     dirty.clear();
     markDirty();
     syncPreset();
@@ -2165,7 +2323,8 @@ function mountDigest(ctx) {
           row.append(top);
           const metaBits = [];
           if (it.author) metaBits.push(it.author);
-          if (it.part && it.part > 1) metaBits.push(`P${it.part}`);
+          if (it.part && it.part > 1) metaBits.push(`P${it.part}${it.totalParts ? `/${it.totalParts}` : ""}`);
+          if (it.season) metaBits.push(`\u5408\u96C6 ${it.season.index}/${it.season.total}`);
           if (it.atSec && it.atSec > 0) {
             metaBits.push(`\u770B\u5230 ${Math.floor(it.atSec / 60)}:${String(it.atSec % 60).padStart(2, "0")}`);
           }

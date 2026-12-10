@@ -18,12 +18,14 @@
  * 3. **不跟随重定向**。B 站把"登录跳转"伪装成 200，跟过去拿到的是另一个页面。
  */
 
-import { createHash } from 'node:crypto';
+import { constants, createHash, createPublicKey, publicEncrypt } from 'node:crypto';
 
 import { BiliError, type Account, type CommentTarget, type NotificationPage } from './types.ts';
 
 const API = 'https://api.bilibili.com';
 const PASSPORT = 'https://passport.bilibili.com';
+/** 主站（只在 cookie 续期第 2 步取 correspond 页面时用）。 */
+const WWW = 'https://www.bilibili.com';
 /** 私信域（会话列表 / 拉对话 / 发消息）。注释里那三条规矩对它一样生效。 */
 const VC = 'https://api.vc.bilibili.com';
 /** 直播域（批量查开播状态）。 */
@@ -247,6 +249,150 @@ export interface ClientOptions {
   fetcher?: typeof fetch;
   /** 单次请求超时（默认 15 秒）。 */
   timeoutMs?: number;
+  /** 从「正常」进入风控冷却时回调一次（冷却期间再撞上不重复回调）。 */
+  onRateLimit?: (state: RateGuardState) => void;
+  /** 接口报登录失效（-101 / -111）时回调，用来触发 cookie 续期。 */
+  onAuthError?: () => void;
+  /** 时钟（测试用）。 */
+  now?: () => number;
+}
+
+/* ---------------------------------------------------------------- 风控熔断 */
+
+/**
+ * 触发熔断的风控信号。**不含 -403**：-403 多半是「这个操作没权限」（比如投币），
+ * 只说明那一个接口不行，不该把整个插件冻住。
+ */
+const RATE_CODES = [-352, -412, -509, 12051];
+const RATE_HTTP = [412, 429];
+/** 首次冷却 2 分钟，30 分钟内再撞就翻倍，封顶 30 分钟。 */
+const RATE_BASE_SEC = 120;
+const RATE_MAX_SEC = 30 * 60;
+const RATE_STREAK_WINDOW_MS = 30 * 60_000;
+
+export interface RateGuardState {
+  cooling: boolean;
+  /** 冷却结束时刻（毫秒时间戳）；不在冷却时为 0。 */
+  until: number;
+  remainingSec: number;
+  /** 最近 30 分钟内撞风控的次数（决定下一次冷却多久）。 */
+  hits: number;
+  /** 最后一次触发的信号（`-352` / `HTTP 412` 之类）。 */
+  lastSignal: string | null;
+}
+
+/**
+ * 风控熔断器。
+ *
+ * B 站风控是「越撞越久」：被 -352 拦下后还每分钟轮询通知、私信、开播，
+ * 只会把冷却期越拖越长。所以撞一次就让**所有 B 站接口请求**在冷却期内直接短路，
+ * 不发出去。登录相关（扫码、续期）走 passport 域，不受影响 —— 风控期间也得能重新登录。
+ */
+export class RateGuard {
+  private until = 0;
+  private hits = 0;
+  private lastHitAt = 0;
+  private lastSignal: string | null = null;
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** 记一次风控。返回 true = 这次是从「正常」进入冷却（调用方据此决定要不要通知）。 */
+  trip(signal: string): boolean {
+    const now = this.now();
+    const wasCooling = this.until > now;
+    if (now - this.lastHitAt > RATE_STREAK_WINDOW_MS) this.hits = 0;
+    this.hits += 1;
+    this.lastHitAt = now;
+    this.lastSignal = signal;
+    const sec = Math.min(RATE_MAX_SEC, RATE_BASE_SEC * 2 ** (this.hits - 1));
+    this.until = Math.max(this.until, now + sec * 1000);
+    return !wasCooling;
+  }
+
+  state(): RateGuardState {
+    const now = this.now();
+    const cooling = this.until > now;
+    return {
+      cooling,
+      until: cooling ? this.until : 0,
+      remainingSec: cooling ? Math.ceil((this.until - now) / 1000) : 0,
+      hits: now - this.lastHitAt > RATE_STREAK_WINDOW_MS ? 0 : this.hits,
+      lastSignal: this.lastSignal,
+    };
+  }
+
+  /** 冷却中就直接抛 `rate`，请求不发出去。 */
+  assertOpen(): void {
+    const st = this.state();
+    if (!st.cooling) return;
+    const mins = Math.max(1, Math.ceil(st.remainingSec / 60));
+    throw new BiliError(
+      `B站风控冷却中（${st.lastSignal ?? '风控'}），还剩约 ${mins} 分钟。` +
+        '这期间不要再调 B 站接口，先做别的，冷却结束会自动恢复。',
+      'rate',
+    );
+  }
+}
+
+/** 这几个域名的请求受熔断约束（passport 登录/续期、CDN 素材不受）。 */
+function guardedHost(url: string): boolean {
+  try {
+    const h = new URL(url).hostname;
+    return h === 'api.bilibili.com' || h === 'api.vc.bilibili.com' || h === 'api.live.bilibili.com';
+  } catch {
+    return false;
+  }
+}
+
+/* ---------------------------------------------------------------- cookie 续期 */
+
+/**
+ * correspondPath 用的 RSA 公钥。
+ *
+ * B 站前端公开的常量（不是密钥），多个独立实现字节一致。
+ */
+const CORRESPOND_PUBKEY = `-----BEGIN PUBLIC KEY-----
+MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDLgd2OAkcGVtoE3ThUREbio0Eg
+Uc/prcajMKXvkCKFCWhJYJcLkcM2DKKcSeFpD/j6Boy538YXnR6VhcuUJOhH2x71
+nzPjfdTcqMz7djHum0qSZA0AyCBDABUqCrfNgCiJ00Ra7GmRj+YCK1NJEuewlb40
+JNrRuoEUXpabUzGB8QIDAQAB
+-----END PUBLIC KEY-----`;
+
+/**
+ * correspondPath = hex(RSA-OAEP-SHA256("refresh_" + 毫秒时间戳))。
+ *
+ * **OAEP 摘要必须显式写 sha256** —— node 默认是 sha1，服务端解不出来就回 404。
+ * OAEP 带随机种子，同一个时间戳每次结果都不同，正常。
+ */
+export function correspondPath(ts: number): string {
+  return publicEncrypt(
+    { key: createPublicKey(CORRESPOND_PUBKEY), padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' },
+    Buffer.from(`refresh_${ts}`, 'utf8'),
+  ).toString('hex');
+}
+
+/** 把 Set-Cookie 里的新值合进旧 cookie（cleanCookie 只留那五个字段，buvid 沿用旧的）。 */
+export function mergeSetCookies(oldCookie: string, setCookies: string[]): string {
+  const parts = new Map<string, string>();
+  for (const part of String(oldCookie ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) parts.set(part.slice(0, i).trim(), part.slice(i + 1).trim());
+  }
+  for (const line of setCookies) {
+    const first = String(line ?? '').split(';')[0];
+    const i = first.indexOf('=');
+    if (i <= 0) continue;
+    const v = first.slice(i + 1).trim();
+    if (v) parts.set(first.slice(0, i).trim(), v);
+  }
+  return cleanCookie([...parts].map(([k, v]) => `${k}=${v}`).join('; '));
+}
+
+export interface CookieRefreshResult {
+  cookie: string;
+  refreshToken: string;
+  /** 第 4 步（作废旧凭据）是否成功。失败不影响新 cookie 生效。 */
+  confirmed: boolean;
 }
 
 /** 一次原始请求的返回。 */
@@ -259,8 +405,21 @@ export class BiliClient {
   private wbiKey: { key: string; at: number } | null = null;
   /** 补齐 buvid 后来，避免每次请求都去问一次。 */
   private sessionPrepared: { source: string; value: string } | null = null;
+  readonly rateGuard: RateGuard;
 
-  constructor(private readonly o: ClientOptions) {}
+  constructor(private readonly o: ClientOptions) {
+    this.rateGuard = new RateGuard(o.now ?? Date.now);
+  }
+
+  /** 撞上风控：进熔断；从正常进入冷却时通知一次。 */
+  private noteRate(signal: string): void {
+    if (!this.rateGuard.trip(signal)) return;
+    try {
+      this.o.onRateLimit?.(this.rateGuard.state());
+    } catch {
+      /* 回调出错不影响请求本身的报错 */
+    }
+  }
 
   get loggedIn(): boolean {
     return Boolean(this.o.cookie());
@@ -298,6 +457,8 @@ export class BiliClient {
     signal?: AbortSignal,
     withCookie = true,
   ): Promise<RawResult> {
+    const guarded = guardedHost(url);
+    if (guarded) this.rateGuard.assertOpen();
     const timeout = AbortSignal.timeout(this.o.timeoutMs ?? 15_000);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
 
@@ -322,7 +483,8 @@ export class BiliClient {
 
     if (!response.ok) {
       // 412/429 是风控限流，和"请求本身有错"要分开 —— 前者该等，后者该改参数
-      const kind = [412, 429].includes(response.status) ? 'rate' : 'network';
+      const kind = RATE_HTTP.includes(response.status) ? 'rate' : 'network';
+      if (kind === 'rate' && guarded) this.noteRate(`HTTP ${response.status}`);
       throw new BiliError(`B站返回 HTTP ${response.status}`, kind);
     }
 
@@ -410,6 +572,14 @@ export class BiliClient {
         : [-352, -403, -412, -509, 12051].includes(data.code)
           ? 'rate'
           : 'rejected';
+      if (RATE_CODES.includes(data.code) && guardedHost(url.href)) this.noteRate(String(data.code));
+      if (kind === 'auth') {
+        try {
+          this.o.onAuthError?.();
+        } catch {
+          /* 同上 */
+        }
+      }
       throw new BiliError(
         `B站返回 ${data.code}：${String(data.message ?? '请求未获准').slice(0, 160)}`,
         kind,
@@ -504,7 +674,12 @@ export class BiliClient {
   async qrPoll(
     key: string,
     signal?: AbortSignal,
-  ): Promise<{ status: 'waiting' | 'scanned' | 'expired' | 'error' | 'success'; cookie?: string }> {
+  ): Promise<{
+    status: 'waiting' | 'scanned' | 'expired' | 'error' | 'success';
+    cookie?: string;
+    /** 续期凭据：登录时只下发这一次，丢了就只能等 cookie 过期后重扫。 */
+    refreshToken?: string;
+  }> {
     const u = new URL('/x/passport-login/web/qrcode/poll', PASSPORT);
     u.searchParams.set('qrcode_key', key);
     const { data, cookies } = await this.raw(u.href, {}, signal, false);
@@ -527,7 +702,134 @@ export class BiliClient {
         }
       }
     }
-    return { status: 'success', cookie: cleanCookie(parts.join('; ')) };
+    const refreshToken = String(d.refresh_token ?? '').trim();
+    return {
+      status: 'success',
+      cookie: cleanCookie(parts.join('; ')),
+      ...(/^[0-9A-Za-z_-]{8,200}$/.test(refreshToken) ? { refreshToken } : {}),
+    };
+  }
+
+  /* ---------------------------------------------------------------- cookie 续期 */
+
+  /**
+   * 问 B 站「这份 cookie 要不要换了」。返回服务器时间戳，续期第 2 步要用它
+   * （用本机时钟会因为时间漂移被判过期）。未登录抛 `auth`。
+   */
+  async cookieInfo(signal?: AbortSignal): Promise<{ refresh: boolean; timestamp: number }> {
+    const csrf = this.cookieField('bili_jct');
+    if (!csrf) throw new BiliError('没有登录 cookie，无法续期。', 'auth');
+    const d = await this.api('/x/passport-login/web/cookie/info', { csrf }, signal, { origin: PASSPORT });
+    return { refresh: Boolean(d.refresh), timestamp: Number(d.timestamp) || Date.now() };
+  }
+
+  /**
+   * B 站官方的网页端 cookie 续期（四步）：
+   *
+   * 1. `cookie/info` 取服务器时间戳
+   * 2. `www.bilibili.com/correspond/1/{correspondPath}` 返回 HTML，从 `<div id="1-name">` 取 refresh_csrf
+   * 3. `cookie/refresh`：**旧** cookie + **旧** refresh_token → 新 cookie（Set-Cookie）+ 新 refresh_token
+   * 4. `confirm/refresh`：**新** cookie 的 csrf + **旧** refresh_token → 作废旧凭据
+   *
+   * 第 3 步成功后新 cookie 就已生效，第 4 步失败也照样返回新凭据（`confirmed: false`）——
+   * 旧的可能已经被服务端作废，丢了新的就只能重新扫码。
+   *
+   * 失败分类：登录已失效 → `auth`；refresh_token 与 cookie 不匹配（86095）→ `invalid`。
+   */
+  async refreshCookie(refreshToken: string, signal?: AbortSignal): Promise<CookieRefreshResult> {
+    const token = String(refreshToken ?? '').trim();
+    if (!token) throw new BiliError('没有续期凭据（refresh_token），只能重新扫码。', 'invalid');
+    const oldCookie = cleanCookie(this.currentCookie());
+    const csrf = cookieField(oldCookie, 'bili_jct') ?? '';
+
+    const info = await this.cookieInfo(signal);
+
+    const html = await this.rawText(`${WWW}/correspond/1/${correspondPath(info.timestamp)}`, oldCookie, signal);
+    const refreshCsrf = html.match(/<div id="1-name">([^<]{1,200})<\/div>/)?.[1]?.trim();
+    if (!refreshCsrf) throw new BiliError('续期失败：拿不到 refresh_csrf（登录可能已经失效）。', 'auth');
+
+    const form = (o: Record<string, string>) => ({
+      method: 'POST',
+      headers: {
+        Origin: WWW,
+        Referer: REFERER,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams(o),
+    });
+
+    const step3 = await this.raw(
+      `${PASSPORT}/x/passport-login/web/cookie/refresh`,
+      form({ csrf, refresh_csrf: refreshCsrf, source: 'main_web', refresh_token: token }),
+      signal,
+      true,
+    );
+    const code = Number(step3.data?.code);
+    if (code !== 0) {
+      if (code === 86095) {
+        throw new BiliError('续期凭据和当前登录对不上（86095），需要重新扫码一次才能恢复自动续期。', 'invalid');
+      }
+      throw new BiliError(
+        `续期失败：B站返回 ${code}：${String(step3.data?.message ?? '').slice(0, 120)}`,
+        code === -101 ? 'auth' : 'rejected',
+      );
+    }
+    const nextToken = String(step3.data?.data?.refresh_token ?? '').trim();
+    if (!nextToken) throw new BiliError('续期失败：B站没有下发新的 refresh_token。', 'rejected');
+    const nextCookie = mergeSetCookies(oldCookie, step3.cookies);
+    const nextCsrf = cookieField(nextCookie, 'bili_jct') ?? '';
+    if (!nextCsrf || nextCsrf === csrf) {
+      throw new BiliError('续期失败：B站没有下发新的登录 cookie。', 'rejected');
+    }
+
+    let confirmed = false;
+    try {
+      const step4 = await this.raw(
+        `${PASSPORT}/x/passport-login/web/confirm/refresh`,
+        {
+          ...form({ csrf: nextCsrf, refresh_token: token }),
+          headers: {
+            ...form({}).headers,
+            Cookie: nextCookie,
+          },
+        },
+        signal,
+        false,
+      );
+      confirmed = Number(step4.data?.code) === 0;
+    } catch {
+      /* 新 cookie 已经生效；作废旧凭据失败不影响使用 */
+    }
+    return { cookie: nextCookie, refreshToken: nextToken, confirmed };
+  }
+
+  /**
+   * 拿一个 www.bilibili.com 的 HTML 页面（只给续期第 2 步用）。
+   * 不跟随重定向，上限 2MB。
+   */
+  private async rawText(url: string, cookie: string, signal?: AbortSignal): Promise<string> {
+    const u = new URL(url);
+    if (u.origin !== WWW) throw new BiliError('请求目标无效。', 'invalid');
+    const timeout = AbortSignal.timeout(this.o.timeoutMs ?? 15_000);
+    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    let response: Response;
+    try {
+      response = await this.fetcher(u.href, {
+        headers: { 'User-Agent': USER_AGENT, Referer: REFERER, Accept: 'text/html,*/*', Cookie: cookie },
+        redirect: 'manual',
+        signal: combined,
+      });
+    } catch {
+      if (signal?.aborted) throw new BiliError('操作已取消。', 'network');
+      throw new BiliError('B站连接中断或超时。', 'network');
+    }
+    if (response.status === 404) {
+      throw new BiliError('续期失败：correspond 页面 404（时间戳过期或登录已失效）。', 'auth');
+    }
+    if (response.status !== 200) throw new BiliError(`B站返回 HTTP ${response.status}`, 'network');
+    const text = await response.text();
+    if (text.length > 2 * 1024 * 1024) throw new BiliError('B站响应过大。', 'network');
+    return text;
   }
 
   /* ---------------------------------------------------------------- WBI 签名 */
@@ -688,6 +990,8 @@ export class BiliClient {
    * 带 cookie（会员弹幕更多），但不判 code —— 它不是 JSON，调用方自己解码。
    */
   async bytes(url: string, signal?: AbortSignal): Promise<Uint8Array> {
+    const guarded = guardedHost(url);
+    if (guarded) this.rateGuard.assertOpen();
     const timeout = AbortSignal.timeout(this.o.timeoutMs ?? 15_000);
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const response = await this.fetcher(url, {
@@ -696,7 +1000,8 @@ export class BiliClient {
       signal: combined,
     });
     if (!response.ok && response.status !== 304) {
-      const kind = [412, 429].includes(response.status) ? 'rate' : 'network';
+      const kind = RATE_HTTP.includes(response.status) ? 'rate' : 'network';
+      if (kind === 'rate' && guarded) this.noteRate(`HTTP ${response.status}`);
       throw new BiliError(`B站返回 HTTP ${response.status}`, kind);
     }
     const buf = await response.arrayBuffer();

@@ -17,6 +17,7 @@ import { DM_SEG, REFERER, USER_AGENT, type BiliClient, numericId } from './clien
 import { BiliError, type Video, type VideoPart } from './types.ts';
 import { decodeDanmakuSegment, DanmakuPool } from './danmaku.ts';
 import { isAutoSubtitle, pickSubtitleTrack } from './subtitle-pick.ts';
+import { parseSeason } from './season.ts';
 
 /** 从 BV 号 / av 号 / 完整链接里取出编号。**短链接（b23.tv）要用户先在浏览器展开。** */
 export function videoId(input: string): string {
@@ -147,6 +148,7 @@ export async function getVideo(
   const idx = Math.max(0, Math.min(parts.length - 1, Math.trunc(part) - 1));
   const cur = parts[idx];
   if (!cur) throw new BiliError(`该视频没有第 ${part} 集（共 ${parts.length} 集）。`, 'invalid');
+  const season = parseSeason(d.ugc_season, String(d.bvid));
 
   return {
     id: String(d.bvid),
@@ -160,6 +162,7 @@ export async function getVideo(
     cover: String(d.pic ?? ''),
     url: `https://www.bilibili.com/video/${d.bvid}?p=${cur.page}`,
     parts,
+    ...(season ? { season } : {}),
   };
 }
 

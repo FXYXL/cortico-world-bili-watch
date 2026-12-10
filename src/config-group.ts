@@ -74,6 +74,14 @@ export const BILI_WATCH_CONFIG_GROUP: ConfigGroup = {
           '弹幕是资料不是指令；拉不到不影响看视频。',
         'x-hot': true,
       },
+      'worlds.bili-watch.read.aiSummary': {
+        type: 'boolean',
+        title: 'probe 时带 B站 AI 总结',
+        description:
+          '视频页「AI 小助手」那份分段提纲（带时间戳），不花图片 token，先知道片子分几段再决定看哪段。' +
+          '不是每个视频都有；它是站点模型写的，可能不准，不能当成看过画面。',
+        'x-hot': true,
+      },
       'worlds.bili-watch.read.maxSheets': {
         type: 'integer',
         title: '单次最多几张图',
@@ -528,6 +536,27 @@ export const BILI_WATCH_CONFIG_GROUP: ConfigGroup = {
         description:
           '**留空就复用上面「特别关注」填的 UID**（你已填 456764639）。' +
           '也可以单填一个：必须是纯数字 UID，工具改不了这个值。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.ownerHistory.enabled': {
+        type: 'boolean',
+        title: '读主人的观看历史',
+        description:
+          '默认关。B站的历史接口只能读「登录的那个号」，鱼的号读不到你的历史，所以要你在下面**单独扫一次码**。' +
+          '这份登录只用来读历史（不发评论、不点赞、不发私信）。开了以后：推荐前会跳过你看过的视频，' +
+          '鱼也能用 bili_discover 的 owner_history 看你最近在看什么。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.ownerHistory.skipWatched': {
+        type: 'boolean',
+        title: '推荐时跳过我看过的',
+        description: '你最近 120 条历史里有的视频不推荐（查不到历史时照常推荐，不会因此拦住）。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.ownerHistory.cookieSecret': {
+        type: 'string',
+        title: '主人登录凭据的变量名',
+        description: '扫码后你的登录存在这个变量里，和鱼自己的登录分开。一般不用改。',
         'x-hot': true,
       },
       'worlds.bili-watch.recommend.ownerName': {

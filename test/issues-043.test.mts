@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,20 +10,31 @@ import { BiliService } from '../src/social/service.ts';
 import { SocialStore } from '../src/social/store.ts';
 import { buildTimeline } from '../src/webui/data.ts';
 
-test('PR #5: world.ts 中所有 pushEvent 调用均携带 ts 时间戳', () => {
-  const src = readFileSync(new URL('../src/world.ts', import.meta.url), 'utf8');
-  const lines = src.split(/\r?\n/);
-  const calls: number[] = [];
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (/^\s*\/\//.test(line) || /^\s*\*/.test(line)) continue;
-    if (line.includes('.pushEvent(')) calls.push(i);
+test('PR #5: world.ts 与 src/world/ 中所有 pushEvent 调用均携带 ts 时间戳', () => {
+  // world.ts 拆分后 pushEvent 分散在 src/world/*.ts 里，一起扫
+  const files = [
+    new URL('../src/world.ts', import.meta.url),
+    ...readdirSync(new URL('../src/world/', import.meta.url))
+      .filter((f) => f.endsWith('.ts'))
+      .map((f) => new URL(`../src/world/${f}`, import.meta.url)),
+  ];
+  let total = 0;
+  for (const file of files) {
+    const lines = readFileSync(file, 'utf8').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (/^\s*\/\//.test(line) || /^\s*\*/.test(line)) continue;
+      if (!line.includes('.pushEvent(')) continue;
+      total += 1;
+      const windowText = lines.slice(i, i + 15).join('\n');
+      assert.match(
+        windowText,
+        /\bts:\s*new Date\(\)\.toISOString\(\)/,
+        `${file.pathname.split('/').pop()} 第 ${i + 1} 行附近的 pushEvent 缺少 ts`,
+      );
+    }
   }
-  assert.ok(calls.length >= 7, `预期至少 7 处 pushEvent，实际 ${calls.length}`);
-  for (const idx of calls) {
-    const windowText = lines.slice(idx, idx + 15).join('\n');
-    assert.match(windowText, /\bts:\s*new Date\(\)\.toISOString\(\)/, `第 ${idx + 1} 行附近的 pushEvent 缺少 ts`);
-  }
+  assert.ok(total >= 7, `预期至少 7 处 pushEvent，实际 ${total}`);
 });
 
 test('Issue #3: countDynamicPostsToday 按目标时区只统计当天非 rejected 且已尝试的动态', () => {
