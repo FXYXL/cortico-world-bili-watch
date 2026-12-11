@@ -85,14 +85,14 @@ export async function pruneStorage({
   /** 本次调用正在读的媒体目录，永远不删。 */
   keepMedia = null,
 } = {}) {
-  const before = await storageUsage({ dir, media });
-
   // 1) 先把 JSON 压回自己的上限。顺序很重要：先裁 JSON 才有额度留给媒体。
-  const jsonCut = await pruneCache({ dir, maxBytes: JSON_BUDGET_BYTES });
+  const jsonLimit = Math.min(JSON_BUDGET_BYTES, budgetBytes);
+  const jsonCut = await pruneCache({ dir, maxBytes: jsonLimit });
 
   // 2) 剩下的额度给媒体，并且保底；正在读的那条副本永远跳过
   const afterJson = await storageUsage({ dir, media });
-  const mediaAllowed = Math.max(MIN_MEDIA_BYTES, budgetBytes - afterJson.json);
+  const mediaFloor = Math.min(MIN_MEDIA_BYTES, budgetBytes);
+  const mediaAllowed = Math.max(mediaFloor, budgetBytes - afterJson.json);
   const mediaCut = await pruneMedia({
     dir: media,
     maxBytes: mediaAllowed,

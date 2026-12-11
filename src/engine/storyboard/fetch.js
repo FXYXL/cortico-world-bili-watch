@@ -433,7 +433,7 @@ export async function fetchMedia(input, opts = {}) {
   // 里面**没有直链**：那是带签名的凭证，只活在进程内存里。
   await writeFile(join(dir, 'meta.json'), JSON.stringify(source, null, 0), 'utf8').catch(() => {});
 
-  await pruneMedia({ dir: mediaDir(env), maxBytes: mediaMaxBytes(env) });
+  await pruneMedia({ dir: mediaDir(env), maxBytes: mediaMaxBytes(env), keep: dir });
   onProgress?.({ phase: 'done', bytes: st.size });
 
   return {

@@ -43,6 +43,7 @@ import { alignCells, resolveAsrConfig } from './asr.js';
 import { resolveTranscript } from './transcript-pass.js';
 import { cacheKey, withCache } from './cache.js';
 import { pruneStorage } from './storage.js';
+import { fileExists } from './media-store.js';
 import { saveCells } from './cells.js';
 import { ffmpegVersion, sha256File } from './provenance.js';
 import { findInjection } from './injection.js';
@@ -778,6 +779,9 @@ export async function runStoryboard(opts) {
   // `DSH_EXTRACT_MODE=single` 强制逐帧：批量路径的像素是"先缩到源比例、再盒式 cover 到目标格"
   // （两次采样 ≈ 一次采样），需要逐位复现旧输出、或怀疑某片源 select 帧号对不上时用它。
   const useBatch = pick === 'mid' && !remoteFrame && process.env.DSH_EXTRACT_MODE !== 'single';
+  if (!remoteFrame && jobs.length > 0 && !(await fileExists(input))) {
+    throw new Error(`本地视频副本不存在（可能已被缓存清理或手动删除）：${input}，请重试重新下载。`);
+  }
   if (useBatch) {
     const list = jobs.map((j) => ({
       at: j.cell.t, cellW: j.rect.pw, cellH: j.rect.ph, key: `${j.si}:${j.k}`,

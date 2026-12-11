@@ -3,6 +3,16 @@
 桌宠的市场按本文件的 `## <版本号>` 分段显示更新说明，
 标题里的版本号必须和 `package.json` 的 `version` 一致。
 
+## 0.5.1
+
+**修复长期使用后 `video_storyboard` 出图必报 `Error opening input file ...video.mp4` 的共享缓存预算 Bug（Issue #6 / PR #7，感谢 @dafeiyu-9527）。**
+
+- **拆分 JSON 缓存上限与媒体保底额度**：`storage.js` 为扫描/ASR 的 JSON 缓存单独封顶 `96 MB` 并先裁 JSON，再给下载的视频副本保留至少 `128 MB` 保底额度，避免 JSON 吃满 300 MB 后把刚落盘的视频副本立刻删掉。
+- **全链路保护正在读取的视频副本**：`pruneMedia` 新增 `keep` 参数（支持 Windows 路径归一化，且将受保护目录计入总占用以正常淘汰旧视频），在 `pipeline.js`、`source.ts`、`fetch.js` 的所有清理点统一保护当前正在使用的视频目录。
+- **取帧前缺失副本友好提示**：本地取帧前若副本意外缺失，抛出清晰的中文提示而非原始 `ffmpeg exited 4294967294`。
+
+验证：`pnpm test` 71/71；`pnpm check` 通过。
+
 ## 0.5.0
 
 **登录自动续期、风控熔断、B站 AI 总结、合集续追与主人观看历史；`world.ts` 按工具拆成多个模块。**

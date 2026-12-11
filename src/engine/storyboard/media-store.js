@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { access, readdir, rm, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 /** 文件在不在、可不可读。**一行一个坑**：裸 access() 抛异常，用 try 包住才是判断而不是报错。 */
 export async function fileExists(path) {
@@ -62,13 +62,20 @@ async function dirSize(dir) {
   return { total, newest };
 }
 
+function normalizeKeepKey(p) {
+  const s = String(p);
+  return process.platform === 'win32' ? resolve(s).toLowerCase() : resolve(s);
+}
+
 /**
  * 超限就**按 mtime 从旧到新**删整个 `<key>/` 目录。
  * 单个目录一起删，不留半个视频——否则下次会命中一个没有 video.mp4 的空壳。
  */
 export async function pruneMedia({ dir = mediaDir(), maxBytes = mediaMaxBytes(), keep = null } = {}) {
   // 正在读的那条副本不许删：否则 scan 之后 prune 把文件删掉，后面取帧就报找不到 video.mp4。
-  const keepSet = new Set((Array.isArray(keep) ? keep : keep ? [keep] : []).map((p) => String(p)).filter(Boolean));
+  const rawKeep = (Array.isArray(keep) ? keep : keep ? [keep] : []).map((p) => String(p)).filter(Boolean);
+  const keepNames = new Set(rawKeep);
+  const keepPaths = new Set(rawKeep.map((p) => normalizeKeepKey(p)));
   let entries = [];
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -79,15 +86,16 @@ export async function pruneMedia({ dir = mediaDir(), maxBytes = mediaMaxBytes(),
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const path = join(dir, entry.name);
-    if (keepSet.has(path) || keepSet.has(entry.name)) continue;
     const { total, newest } = await dirSize(path);
-    if (total > 0) dirs.push({ path, size: total, at: newest });
+    const isProtected = keepNames.has(entry.name) || keepPaths.has(normalizeKeepKey(path));
+    if (total > 0) dirs.push({ path, size: total, at: newest, protected: isProtected });
   }
   dirs.sort((a, b) => a.at - b.at);
   let total = dirs.reduce((n, d) => n + d.size, 0);
   let removed = 0;
   for (const d of dirs) {
     if (total <= maxBytes) break;
+    if (d.protected) continue;
     try {
       await rm(d.path, { recursive: true, force: true });
       total -= d.size;

@@ -169,9 +169,9 @@ async function resolveBilibili(o: ResolveOptions, raw: string): Promise<Prepared
     }
   }
 
-  // 缓存维护：跟引擎自己的淘汰策略走（超预算删最久没用的）
+  // 缓存维护：跟引擎自己的淘汰策略走（超预算删最久没用的，同时保护刚落盘的当前副本）
   try {
-    await engine.pruneMedia({ dir: engine.mediaDir(), maxBytes: engine.mediaMaxBytes() });
+    await engine.pruneMedia({ dir: engine.mediaDir(), maxBytes: engine.mediaMaxBytes(), keep: dir });
   } catch {
     /* 淘汰失败不该让这次读取失败 */
   }
