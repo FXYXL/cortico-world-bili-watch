@@ -66,7 +66,9 @@ async function dirSize(dir) {
  * 超限就**按 mtime 从旧到新**删整个 `<key>/` 目录。
  * 单个目录一起删，不留半个视频——否则下次会命中一个没有 video.mp4 的空壳。
  */
-export async function pruneMedia({ dir = mediaDir(), maxBytes = mediaMaxBytes() } = {}) {
+export async function pruneMedia({ dir = mediaDir(), maxBytes = mediaMaxBytes(), keep = null } = {}) {
+  // 正在读的那条副本不许删：否则 scan 之后 prune 把文件删掉，后面取帧就报找不到 video.mp4。
+  const keepSet = new Set((Array.isArray(keep) ? keep : keep ? [keep] : []).map((p) => String(p)).filter(Boolean));
   let entries = [];
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -77,6 +79,7 @@ export async function pruneMedia({ dir = mediaDir(), maxBytes = mediaMaxBytes() 
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const path = join(dir, entry.name);
+    if (keepSet.has(path) || keepSet.has(entry.name)) continue;
     const { total, newest } = await dirSize(path);
     if (total > 0) dirs.push({ path, size: total, at: newest });
   }

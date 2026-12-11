@@ -27,6 +27,18 @@ import { mediaDir, pruneMedia } from './media-store.js';
 /** 总预算：媒体 + JSON + 状态文件，加起来不超过这个数 */
 export const STORAGE_BUDGET_BYTES = 300 * 1024 * 1024;
 
+/**
+ * JSON 缓存自己的上限。
+ *
+ * 原来只有一个 300MB 总池子：JSON 涨到 299.6MB 后媒体只剩 0.4MB 额度，
+ * 视频刚下完就被 pruneMedia 当成超预算整条删掉 ——
+ * 表现就是 video_storyboard 永远报 Error opening input file ...video.mp4。
+ */
+export const JSON_BUDGET_BYTES = 96 * 1024 * 1024;
+
+/** 媒体的保底额度：JSON 再大也不能把视频挤到没有。 */
+export const MIN_MEDIA_BYTES = 128 * 1024 * 1024;
+
 /** 媒体目录占用（每个 <key>/ 是一个视频的全部文件） */
 async function mediaBytes(dir) {
   let entries = [];
@@ -70,17 +82,22 @@ export async function pruneStorage({
   budgetBytes = STORAGE_BUDGET_BYTES,
   dir = cacheDir(),
   media = mediaDir(),
+  /** 本次调用正在读的媒体目录，永远不删。 */
+  keepMedia = null,
 } = {}) {
   const before = await storageUsage({ dir, media });
 
-  // 1) 媒体先让位（它才是大头）
-  const mediaAllowed = Math.max(0, budgetBytes - before.json);
-  const mediaCut = await pruneMedia({ dir: media, maxBytes: mediaAllowed });
+  // 1) 先把 JSON 压回自己的上限。顺序很重要：先裁 JSON 才有额度留给媒体。
+  const jsonCut = await pruneCache({ dir, maxBytes: JSON_BUDGET_BYTES });
 
-  // 2) 还不够，再动 JSON
-  const afterMedia = await storageUsage({ dir, media });
-  const jsonAllowed = Math.max(0, budgetBytes - afterMedia.media);
-  const jsonCut = await pruneCache({ dir, maxBytes: jsonAllowed });
+  // 2) 剩下的额度给媒体，并且保底；正在读的那条副本永远跳过
+  const afterJson = await storageUsage({ dir, media });
+  const mediaAllowed = Math.max(MIN_MEDIA_BYTES, budgetBytes - afterJson.json);
+  const mediaCut = await pruneMedia({
+    dir: media,
+    maxBytes: mediaAllowed,
+    ...(keepMedia ? { keep: keepMedia } : {}),
+  });
 
   const after = await storageUsage({ dir, media });
   return {
