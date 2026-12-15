@@ -233,6 +233,9 @@ export interface PreparationNote {
   video?: PublicVideo;
 }
 
+/** 草稿门状态。只有宿主面板能把 pending 改成 approved。 */
+export type BriefApprovalStatus = 'pending' | 'approved' | 'rejected' | 'expired';
+
 /** 一份完整的接话凭据（存进 `briefs[]`）。 */
 export interface ConversationBrief {
   id: string;
@@ -242,6 +245,15 @@ export interface ConversationBrief {
   createdAt: string;
   purpose: string;
   draft: string;
+  approval?: {
+    status: BriefApprovalStatus;
+    requestedAt: string;
+    approvedAt?: string;
+    rejectedAt?: string;
+    expiresAt?: string;
+    notifiedAt?: string;
+    note?: string;
+  };
   /** prepare 时明确要 @ 谁（`mentionFocus`）。publish 只认这一份。 */
   mention?: FocusMention;
   /**

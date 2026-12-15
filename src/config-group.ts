@@ -226,6 +226,12 @@ export const BILI_WATCH_CONFIG_GROUP: ConfigGroup = {
         description: '总开关。关掉后所有发送都被拒绝（prepare 仍然可用）。',
         'x-hot': true,
       },
+      'worlds.bili-watch.posting.requireApproval': {
+        type: 'boolean',
+        title: '评论/回复先给我批准',
+        description: '开启后，bili_prepare 生成的草稿会进入「待批草稿」，只有主人面板点批准后才允许 bili_publish；模型没有批准工具。',
+        'x-hot': true,
+      },
       'worlds.bili-watch.posting.transport': {
         type: 'string',
         title: '发评方式',

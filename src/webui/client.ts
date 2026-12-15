@@ -29,6 +29,17 @@ const PREFIX = 'worlds.bili-watch.';
 type Prop = (typeof BILI_WATCH_CONFIG_GROUP)['schema']['properties'][string];
 type Values = Record<string, unknown>;
 
+interface PendingBrief {
+  id: string;
+  draft: string;
+  purpose: string;
+  createdAt: string;
+  expiresAt: string | null;
+  videoTitle: string | null;
+  target: { oid: string; type: number; root: string; parent: string };
+  parent: { author: string; text: string } | null;
+}
+
 /* ------------------------------------------------------------------ 小工具 */
 
 const el = <K extends keyof HTMLElementTagNameMap>(
@@ -417,6 +428,10 @@ export function mountDesk(ctx: WebUiPanelContext): void {
   const loginBox = buildLogin(ctx, () => void load());
   root.append(loginBox.node);
 
+  const draftsBox = el('div', null, 'bw-drafts');
+  draftsBox.hidden = true;
+  root.append(draftsBox);
+
   const toolbar = el('div', null, 'bw-toolbar');
   const filters = el('div', null, 'bw-filters');
   // 默认打开「已发出」：用户最常看的是"我说过什么、谁回了我"；
@@ -458,7 +473,14 @@ export function mountDesk(ctx: WebUiPanelContext): void {
         syncBtn.disabled = false;
       });
   });
-  toolbar.append(filters, search, syncBtn);
+  const clearHistoryBtn = el('button', '清空已发/已处理');
+  clearHistoryBtn.title = '保留待回应、待批草稿和登录状态';
+  clearHistoryBtn.addEventListener('click', () => {
+    if (!window.confirm('清空已发出和已处理记录？待回应、待批草稿会保留。')) return;
+    clearHistoryBtn.disabled = true;
+    void act(() => ctx.invoke('clear-history'), '已清空已发出/已处理内容；待回应和待批草稿保留。').finally(() => { clearHistoryBtn.disabled = false; });
+  });
+  toolbar.append(filters, search, syncBtn, clearHistoryBtn);
   root.append(toolbar);
 
   const list = el('div', null, 'bw-list');
@@ -487,6 +509,39 @@ export function mountDesk(ctx: WebUiPanelContext): void {
       await load();
     } catch (error) {
       say((error as Error).message, true);
+    }
+  }
+
+  async function loadDrafts(): Promise<void> {
+    let briefs: PendingBrief[] = [];
+    let enabled = false;
+    try {
+      const r = await ctx.invoke<{ briefs?: PendingBrief[]; requireApproval?: boolean }>('pending-briefs');
+      briefs = Array.isArray(r?.briefs) ? r.briefs : [];
+      enabled = r?.requireApproval === true;
+    } catch { draftsBox.hidden = true; return; }
+    draftsBox.textContent = '';
+    draftsBox.hidden = !enabled;
+    if (!enabled) return;
+    const head = el('div', null, 'bw-drafts-head');
+    head.append(el('h3', `待批草稿（${briefs.length}）`));
+    head.append(el('span', '只在这里批准；模型没有批准工具。', 'bw-muted'));
+    draftsBox.append(head);
+    if (!briefs.length) { draftsBox.append(el('div', '暂无待批草稿。', 'bw-muted')); return; }
+    for (const b of briefs) {
+      const row = el('div', null, 'bw-draft');
+      const meta = [b.videoTitle ? `《${b.videoTitle}》` : `oid ${b.target.oid}`, b.purpose ? `目的：${short(b.purpose, 80)}` : '', b.expiresAt ? `截止 ${when(b.expiresAt)}` : ''].filter(Boolean).join(' · ');
+      row.append(el('div', meta, 'bw-muted'));
+      if (b.parent) row.append(el('blockquote', `${b.parent.author}：${short(b.parent.text, 220)}`, 'bw-quote'));
+      row.append(el('div', short(b.draft, 900), 'bw-body'));
+      const actions = el('div', null, 'bw-event-actions');
+      const approve = el('button', '批准');
+      approve.addEventListener('click', () => void act(() => ctx.invoke('approve-brief', [b.id]), '已批准，模型现在可以发布这份草稿。'));
+      const reject = el('button', '拒绝');
+      reject.addEventListener('click', () => void act(() => ctx.invoke('reject-brief', [b.id]), '已拒绝，这份草稿不会发出。'));
+      actions.append(approve, reject);
+      row.append(actions);
+      draftsBox.append(row);
     }
   }
 
@@ -753,6 +808,7 @@ export function mountDesk(ctx: WebUiPanelContext): void {
     }
     renderDynamics(snap);
     renderRoam(snap);
+    await loadDrafts();
   }
 
   void load();

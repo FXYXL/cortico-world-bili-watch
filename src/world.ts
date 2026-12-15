@@ -80,6 +80,7 @@ import { discoverTool, reactTool, watchlistTool } from './world/discover-tools.t
 import { dmTool, pollDm, dynamicTool, publishDynamic } from './world/dm-dynamic.ts';
 import { closeWatch, recordToolImages, watchTool, loadWatchSubtitles } from './world/watch-tool.ts';
 import { statusTool, buildWebUi } from './world/panel.ts';
+import { notifyUnannouncedApprovals } from './world/approval.ts';
 
 /**
  * World 本体：状态、依赖、生命周期、后台轮询和工具注册。
@@ -551,6 +552,7 @@ export class BiliWatchWorld implements World {
     this.host = host;
     this.controller = new AbortController();
     void this.engine().catch((e) => this.log(`engine load failed: ${(e as Error).message}`));
+    void notifyUnannouncedApprovals(this).catch((e) => this.log(`审批补发失败：${(e as Error).message}`));
     this.schedule(1500);
   }
 

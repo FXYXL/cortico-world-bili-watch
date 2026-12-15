@@ -447,6 +447,21 @@ export class SocialStore {
   brief(id: string) {
     return structuredClone(this.state.briefs.find((b) => b.id === id));
   }
+
+  clearConversationHistory(): { outbox: number; inbox: number; briefs: number } {
+    const beforeOutbox = this.state.outbox.length;
+    const beforeInbox = this.state.inbox.length;
+    const beforeBriefs = this.state.briefs.length;
+    this.state.outbox = [];
+    this.state.inbox = this.state.inbox.filter((i) => i.status !== 'handled');
+    this.state.briefs = this.state.briefs.filter((b) => {
+      const status = b.approval?.status;
+      return status === 'pending' || status === 'approved';
+    });
+    this.save();
+    return { outbox: beforeOutbox, inbox: beforeInbox - this.state.inbox.length, briefs: beforeBriefs - this.state.briefs.length };
+  }
+
   saveBrief(brief: ConversationBrief) {
     this.state.briefs = [
       ...this.state.briefs.filter((b) => b.id !== brief.id),
