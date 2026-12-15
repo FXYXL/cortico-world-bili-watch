@@ -452,7 +452,10 @@ export class SocialStore {
     const beforeOutbox = this.state.outbox.length;
     const beforeInbox = this.state.inbox.length;
     const beforeBriefs = this.state.briefs.length;
-    this.state.outbox = [];
+    // 清掉已经结束的发送记录；sending/unknown 仍要靠它防重和后续核验。
+    this.state.outbox = this.state.outbox.filter(
+      (r) => r.status !== 'sent' && r.status !== 'rejected',
+    );
     this.state.inbox = this.state.inbox.filter((i) => i.status !== 'handled');
     this.state.briefs = this.state.briefs.filter((b) => {
       const status = b.approval?.status;

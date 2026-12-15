@@ -546,7 +546,9 @@ export async function recommendTool(
     const wait = recommendWaitSeconds(world, acc.id);
     return {
       text: [
-        '【推荐凭据】核对无误后用 bili_recommend({ action: "publish", briefId, text }) 发出去。',
+        ...(world.cfg().posting.requireApproval
+          ? ['【推荐草稿】已进入待批：等主人面板批准后再 bili_recommend({ action: "publish", briefId, text }) 发出。']
+          : ['【推荐凭据】核对无误后用 bili_recommend({ action: "publish", briefId, text }) 发出去。']),
         '',
         `视频：${videoTitle || `av${target.oid}`}`,
         `链接：${videoUrl}`,
@@ -560,7 +562,9 @@ export async function recommendTool(
         `草稿：${draft}`,
         '',
         `briefId: ${brief.id}`,
-        '润色（小改措辞）可以直接发；整段换掉要重新 prepare（这条保留）。',
+        ...(world.cfg().posting.requireApproval
+          ? ['正文改了要退回待批重新批准；整段换掉要重新 prepare（这条保留）。']
+          : ['润色（小改措辞）可以直接发；整段换掉要重新 prepare（这条保留）。']),
       ].join('\n'),
     };
   }
