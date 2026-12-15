@@ -21,6 +21,7 @@ import { publishReceipt } from '../social/receipt.ts';
 import { clock } from '../read/probe-text.ts';
 import { videoHistory } from '../social/videoHistory.ts';
 import type { BiliWatchWorld } from '../world.ts';
+import { checkBriefApproval, newBriefApproval } from './approval.ts';
 import { type Args, clean, isBili, normalizeTargetArg, PUBLIC_VOICE_GUIDANCE, adviceFor } from './shared.ts';
 
 /**
@@ -302,6 +303,7 @@ export async function prepareTool(
     createdAt: new Date().toISOString(),
     purpose,
     draft,
+    approval: newBriefApproval(world),
     nearby,
     // Deliberately empty: old replies are used for local automatic pattern detection only,
     // never copied into the roaming or ordinary reply context.
@@ -351,7 +353,9 @@ export async function prepareTool(
       '说话方式：用平常聊天的口语，自然留着自己的性格和一点小情绪，一两句就够；别用破折号和框框引号，别写观后感总结，不确定的事直接略过不写进正文。',
       '',
       `briefId: ${brief.id}`,
-      'bili_publish({ briefId, text }) 发出去；小改措辞可以直接发，整段换话题再重新 prepare。',
+      ...(world.cfg().posting.requireApproval
+        ? ['这份草稿已进入待批：把草稿和上下文给主人看，等主人面板批准后再 bili_publish；现在不要直接发。']
+        : ['bili_publish({ briefId, text }) 发出去；小改措辞可以直接发，整段换话题再重新 prepare。']),
     ].join('\n'),
   };
 }
@@ -361,6 +365,13 @@ export async function publishTool(
   args: Args,
   callCtx: { signal?: AbortSignal },
 ): Promise<ToolOutcome> {
+  if (world.cfg().posting.requireApproval) {
+    const briefId = String(args.briefId ?? '').trim();
+    if (!briefId) return { text: '草稿门开着：不能直接发。先用 bili_prepare 生成草稿，等主人在面板批准后再 bili_publish({ briefId, text })。', failed: true };
+    const check = checkBriefApproval(world, briefId, String(args.text ?? '').trim());
+    if (!check.ok) return { text: check.error, failed: true };
+    if (!String(args.text ?? '').trim()) args.text = check.brief.draft;
+  }
   if (args.roamId) {
     const roam = String(args.roamId);
     const t = args.target ? normalizeTargetArg(args.target) : undefined;
@@ -521,6 +532,7 @@ export async function recommendTool(
       createdAt: new Date().toISOString(),
       purpose: '把喜欢的视频 @ 给主人',
       draft,
+      approval: newBriefApproval(world),
       nearby: [],
       recentOwn: [],
       advice: [],
@@ -534,7 +546,9 @@ export async function recommendTool(
     const wait = recommendWaitSeconds(world, acc.id);
     return {
       text: [
-        '【推荐凭据】核对无误后用 bili_recommend({ action: "publish", briefId, text }) 发出去。',
+        ...(world.cfg().posting.requireApproval
+          ? ['【推荐草稿】已进入待批：等主人面板批准后再 bili_recommend({ action: "publish", briefId, text }) 发出。']
+          : ['【推荐凭据】核对无误后用 bili_recommend({ action: "publish", briefId, text }) 发出去。']),
         '',
         `视频：${videoTitle || `av${target.oid}`}`,
         `链接：${videoUrl}`,
@@ -548,7 +562,9 @@ export async function recommendTool(
         `草稿：${draft}`,
         '',
         `briefId: ${brief.id}`,
-        '润色（小改措辞）可以直接发；整段换掉要重新 prepare（这条保留）。',
+        ...(world.cfg().posting.requireApproval
+          ? ['正文改了要退回待批重新批准；整段换掉要重新 prepare（这条保留）。']
+          : ['润色（小改措辞）可以直接发；整段换掉要重新 prepare（这条保留）。']),
       ].join('\n'),
     };
   }
@@ -557,6 +573,11 @@ export async function recommendTool(
     const briefId = String(args.briefId ?? '');
     const brief = world.store.brief(briefId);
     if (!brief) throw new Error('找不到这份推荐凭据，重新 prepare。');
+    if (world.cfg().posting.requireApproval) {
+      const check = checkBriefApproval(world, briefId, String(args.text ?? '').trim());
+      if (!check.ok) return { text: check.error, failed: true };
+      if (!String(args.text ?? '').trim()) args.text = check.brief.draft;
+    }
     if (args.roamId) {
       // 轮次结束后允许补发**本轮已 prepare 过的这一条**，不用去掉 roamId 重来
       world.roaming.canPublish(String(args.roamId), brief.target.oid, true);

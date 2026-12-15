@@ -70,6 +70,12 @@
 .bw-alert { background: color-mix(in srgb, var(--bw-warn) 9%, transparent); border: 1px solid color-mix(in srgb, var(--bw-warn) 30%, transparent); }
 
 /* 登录区 */
+.bw-drafts { border: 1px solid var(--bw-line); border-radius: 18px; padding: 18px 20px; margin: 0 0 20px; background: var(--bw-surface); }
+.bw-drafts-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.bw-draft { border-top: 1px solid var(--bw-line); padding: 12px 0; }
+.bw-draft:first-of-type { border-top: 0; padding-top: 0; }
+.bw-drafts .bw-event-actions { margin-top: 10px; }
+
 .bw-login { border: 1px solid var(--bw-line); border-radius: 18px; padding: 18px 20px; margin: 0 0 20px; background: var(--bw-surface); }
 .bw-login[data-state="none"] { border-color: color-mix(in srgb, var(--bw-bad) 40%, var(--bw-line)); }
 .bw-login[data-state="unverified"] { border-color: color-mix(in srgb, var(--bw-warn) 40%, var(--bw-line)); }

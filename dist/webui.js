@@ -189,6 +189,12 @@ var BILI_WATCH_CONFIG_GROUP = {
         description: "\u603B\u5F00\u5173\u3002\u5173\u6389\u540E\u6240\u6709\u53D1\u9001\u90FD\u88AB\u62D2\u7EDD\uFF08prepare \u4ECD\u7136\u53EF\u7528\uFF09\u3002",
         "x-hot": true
       },
+      "worlds.bili-watch.posting.requireApproval": {
+        type: "boolean",
+        title: "\u8BC4\u8BBA/\u56DE\u590D\u5148\u7ED9\u6211\u6279\u51C6",
+        description: "\u5F00\u542F\u540E\uFF0Cbili_prepare \u751F\u6210\u7684\u8349\u7A3F\u4F1A\u8FDB\u5165\u300C\u5F85\u6279\u8349\u7A3F\u300D\uFF0C\u53EA\u6709\u4E3B\u4EBA\u9762\u677F\u70B9\u6279\u51C6\u540E\u624D\u5141\u8BB8 bili_publish\uFF1B\u6A21\u578B\u6CA1\u6709\u6279\u51C6\u5DE5\u5177\u3002",
+        "x-hot": true
+      },
       "worlds.bili-watch.posting.transport": {
         type: "string",
         title: "\u53D1\u8BC4\u65B9\u5F0F",
@@ -862,6 +868,7 @@ var BILI_WATCH_DEFAULTS = {
   // 发评默认关。**transport 默认 api**：不用开浏览器，最省事。
   posting: {
     enabled: false,
+    requireApproval: true,
     transport: "api",
     minIntervalSec: 60,
     maxDailyComments: 80,
@@ -1244,6 +1251,9 @@ function mountDesk(ctx) {
   root.append(banner);
   const loginBox = buildLogin(ctx, () => void load());
   root.append(loginBox.node);
+  const draftsBox = el("div", null, "bw-drafts");
+  draftsBox.hidden = true;
+  root.append(draftsBox);
   const toolbar = el("div", null, "bw-toolbar");
   const filters = el("div", null, "bw-filters");
   let filter = "sent";
@@ -1280,7 +1290,16 @@ function mountDesk(ctx) {
       syncBtn.disabled = false;
     });
   });
-  toolbar.append(filters, search, syncBtn);
+  const clearHistoryBtn = el("button", "\u6E05\u7A7A\u5DF2\u53D1/\u5DF2\u5904\u7406");
+  clearHistoryBtn.title = "\u4FDD\u7559\u5F85\u56DE\u5E94\u3001\u5F85\u6279\u8349\u7A3F\u548C\u767B\u5F55\u72B6\u6001";
+  clearHistoryBtn.addEventListener("click", () => {
+    if (!window.confirm("\u6E05\u7A7A\u5DF2\u53D1\u51FA\u548C\u5DF2\u5904\u7406\u8BB0\u5F55\uFF1F\u5F85\u56DE\u5E94\u3001\u5F85\u6279\u8349\u7A3F\u4F1A\u4FDD\u7559\u3002")) return;
+    clearHistoryBtn.disabled = true;
+    void act(() => ctx.invoke("clear-history"), "\u5DF2\u6E05\u7A7A\u5DF2\u53D1\u51FA/\u5DF2\u5904\u7406\u5185\u5BB9\uFF1B\u5F85\u56DE\u5E94\u548C\u5F85\u6279\u8349\u7A3F\u4FDD\u7559\u3002").finally(() => {
+      clearHistoryBtn.disabled = false;
+    });
+  });
+  toolbar.append(filters, search, syncBtn, clearHistoryBtn);
   root.append(toolbar);
   const list = el("div", null, "bw-list");
   root.append(list);
@@ -1303,6 +1322,44 @@ function mountDesk(ctx) {
       await load();
     } catch (error) {
       say(error.message, true);
+    }
+  }
+  async function loadDrafts() {
+    let briefs = [];
+    let enabled = false;
+    try {
+      const r = await ctx.invoke("pending-briefs");
+      briefs = Array.isArray(r?.briefs) ? r.briefs : [];
+      enabled = r?.requireApproval === true;
+    } catch {
+      draftsBox.hidden = true;
+      return;
+    }
+    draftsBox.textContent = "";
+    draftsBox.hidden = !enabled;
+    if (!enabled) return;
+    const head = el("div", null, "bw-drafts-head");
+    head.append(el("h3", `\u5F85\u6279\u8349\u7A3F\uFF08${briefs.length}\uFF09`));
+    head.append(el("span", "\u53EA\u5728\u8FD9\u91CC\u6279\u51C6\uFF1B\u6A21\u578B\u6CA1\u6709\u6279\u51C6\u5DE5\u5177\u3002", "bw-muted"));
+    draftsBox.append(head);
+    if (!briefs.length) {
+      draftsBox.append(el("div", "\u6682\u65E0\u5F85\u6279\u8349\u7A3F\u3002", "bw-muted"));
+      return;
+    }
+    for (const b of briefs) {
+      const row = el("div", null, "bw-draft");
+      const meta = [b.videoTitle ? `\u300A${b.videoTitle}\u300B` : `oid ${b.target.oid}`, b.purpose ? `\u76EE\u7684\uFF1A${short(b.purpose, 80)}` : "", b.expiresAt ? `\u622A\u6B62 ${when(b.expiresAt)}` : ""].filter(Boolean).join(" \xB7 ");
+      row.append(el("div", meta, "bw-muted"));
+      if (b.parent) row.append(el("blockquote", `${b.parent.author}\uFF1A${short(b.parent.text, 220)}`, "bw-quote"));
+      row.append(el("div", short(b.draft, 900), "bw-body"));
+      const actions = el("div", null, "bw-event-actions");
+      const approve = el("button", "\u6279\u51C6");
+      approve.addEventListener("click", () => void act(() => ctx.invoke("approve-brief", [b.id]), "\u5DF2\u6279\u51C6\uFF0C\u6A21\u578B\u73B0\u5728\u53EF\u4EE5\u53D1\u5E03\u8FD9\u4EFD\u8349\u7A3F\u3002"));
+      const reject = el("button", "\u62D2\u7EDD");
+      reject.addEventListener("click", () => void act(() => ctx.invoke("reject-brief", [b.id]), "\u5DF2\u62D2\u7EDD\uFF0C\u8FD9\u4EFD\u8349\u7A3F\u4E0D\u4F1A\u53D1\u51FA\u3002"));
+      actions.append(approve, reject);
+      row.append(actions);
+      draftsBox.append(row);
     }
   }
   function eventNode(e, thread) {
@@ -1523,6 +1580,7 @@ function mountDesk(ctx) {
     }
     renderDynamics(snap);
     renderRoam(snap);
+    await loadDrafts();
   }
   void load();
   ctx.interval(() => void load(), 15e3);

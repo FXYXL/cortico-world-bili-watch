@@ -16,6 +16,7 @@ import { countDynamicPostsToday } from '../core/dynamic-types.ts';
 import { worldDirs } from '../paths.ts';
 import { buildDigest, buildTimeline } from '../webui/data.ts';
 import type { BiliWatchWorld } from '../world.ts';
+import { approveBrief, notifyUnannouncedApprovals, notifyBriefApproval, pendingBriefs, rejectBrief } from './approval.ts';
 import { todayKey, readUsage, dirSize, fileCount } from './shared.ts';
 
 const ENV_PROMPT_PATH = fileURLToPath(new URL('../ENV_PROMPT.md', import.meta.url));
@@ -512,6 +513,26 @@ export async function panelInvoke(
             '要彻底停用，把「登录来源」改成空字符串并重启。当前已断开本次会话的账号缓存。',
         };
       }
+    }
+    case 'pending-briefs': {
+      await notifyUnannouncedApprovals(world);
+      return { briefs: pendingBriefs(world), requireApproval: cfg.posting.requireApproval };
+    }
+    case 'approve-brief': {
+      const id = String(args[0] ?? '');
+      const r = approveBrief(world, id);
+      if (r.ok) { const b = world.store.brief(id); if (b) await notifyBriefApproval(world, b, 'approved'); }
+      return r;
+    }
+    case 'reject-brief': {
+      const id = String(args[0] ?? '');
+      const r = rejectBrief(world, id);
+      if (r.ok) { const b = world.store.brief(id); if (b) await notifyBriefApproval(world, b, 'rejected'); }
+      return r;
+    }
+    case 'clear-history': {
+      const removed = world.store.clearConversationHistory();
+      return { ok: true, removed, note: `已清空：${removed.outbox} 条已发出、${removed.inbox} 条已处理、${removed.briefs} 份旧草稿。` };
     }
     case 'sync': {
       world.service

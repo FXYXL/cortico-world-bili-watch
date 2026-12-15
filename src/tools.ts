@@ -929,4 +929,8 @@ export const EVENT_TYPES = [
     type: 'bili.state',
     description: { zh: '登录、浏览器或播放状态变化。', en: 'Login, browser or playback state changed.' },
   },
+  {
+    type: 'bili.approval',
+    description: { zh: '主人在面板批准或拒绝了待批评论草稿；批准后可以 bili_publish。', en: 'The owner approved or rejected a pending comment draft; approved drafts may be published.' },
+  },
 ] as const;
