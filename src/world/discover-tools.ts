@@ -24,6 +24,7 @@ import { progressText } from '../social/owner-history.ts';
 import { clock } from '../read/probe-text.ts';
 import type { BiliWatchWorld } from '../world.ts';
 import { type Args, todayKey } from './shared.ts';
+import { searchTool } from './social-tools.ts';
 
 /** 她的本地待看小本本：list / add / done / remove。 */
 export async function watchlistTool(
@@ -195,6 +196,9 @@ export async function discoverTool(
   const action = String(args.action ?? 'feed');
   const limit = Math.max(1, Math.min(20, Number(args.limit) || 10));
   const page = Math.max(1, Math.min(50, Number(args.page) || 1));
+  if (action === 'search') {
+    return searchTool(world, args, callCtx);
+  }
   if (args.roamId) world.roaming.search(String(args.roamId));
 
   switch (action) {

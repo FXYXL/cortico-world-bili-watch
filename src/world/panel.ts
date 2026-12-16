@@ -16,11 +16,22 @@ import { countDynamicPostsToday } from '../core/dynamic-types.ts';
 import { worldDirs } from '../paths.ts';
 import { buildDigest, buildTimeline } from '../webui/data.ts';
 import type { BiliWatchWorld } from '../world.ts';
-import { todayKey, readUsage, dirSize, fileCount } from './shared.ts';
+import { type Args, todayKey, readUsage, dirSize, fileCount } from './shared.ts';
+import { focusTool, recommendTool } from './social-tools.ts';
 
 const ENV_PROMPT_PATH = fileURLToPath(new URL('../ENV_PROMPT.md', import.meta.url));
 
-export async function statusTool(world: BiliWatchWorld): Promise<ToolOutcome> {
+export async function statusTool(
+  world: BiliWatchWorld,
+  args: Args = {},
+  callCtx: { signal?: AbortSignal } = {},
+): Promise<ToolOutcome> {
+  if (args.focus === 'status' || args.focus === 'refresh') {
+    return focusTool(world, { action: args.focus }, callCtx);
+  }
+  if (args.recommend === true) {
+    return recommendTool(world, { action: 'status' }, callCtx);
+  }
   const cfg = world.cfg();
   const dirs = worldDirs(world.ctx.dataDir);
   const usage = readUsage(dirs.state);

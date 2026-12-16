@@ -3,6 +3,23 @@
 桌宠的市场按本文件的 `## <版本号>` 分段显示更新说明，
 标题里的版本号必须和 `package.json` 的 `version` 一致。
 
+## 0.5.2
+
+**大幅精简上下文 Token 占用（静态总计减半以上、默认配置运行时减近七成）：合并 4 组重叠工具、压缩全量 Schema 与常驻提示词，并支持按配置开关动态暴露工具。**
+
+- **4 组重叠工具合并（21 → 17 个工具）**：
+  - `bili_video` 并入 `video_probe`（补全 `aid`、简介输出，新增可选 `subtitles: true` 按需附带可读字幕正文）。
+  - `bili_focus` 并入 `bili_status`（新增 `focus: 'status' | 'refresh'` 与 `recommend: true`）。
+  - `bili_search` 并入 `bili_discover`（新增 `action: 'search'` 与 `query` 参数，搜片与发现流合一）。
+  - `bili_recommend` 并入 `bili_prepare` / `bili_publish`（传 `recommend: true` 生成推荐凭据；`bili_publish` 依据 `briefId` 自动识别推荐凭据，零迁移门槛）。
+- **工具 Schema 与常驻 `ENV_PROMPT.md` 高密度压缩**：
+  - 精简共用字段（`video` / `part` / `roamId` / `target`）及 17 个工具描述，移除 `video_storyboard` 等工具中模型几乎不用的底层调试参数声明（后端 handler 保持兼容）。
+  - 精简常驻 `ENV_PROMPT.md`（119 行 → 36 行），去除工具目录与多处复读，完整保留核心原则、评论区「人味」引导、隐私安全边界及全部动态状态占位符。
+  - `describe.json` 体积由 64.4 KB 降至 35.5 KB（全量静态 Token 由约 12.7k 降至约 5.6k）。
+- **按配置开关动态暴露工具**：`world.tools()` 根据当前配置与本地状态实时返回所需工具子集（未开启发评、闲逛、动态、轻互动等模块时自动隐藏对应工具；默认配置仅暴露 12 个工具，运行时上下文再降一层，开关变更下一轮自动生效）。
+
+验证：`pnpm test` 74/74；`pnpm check` 通过；`node scripts/export-describe.mjs` 通过。
+
 ## 0.5.1
 
 **修复长期使用后 `video_storyboard` 出图必报 `Error opening input file ...video.mp4` 的共享缓存预算 Bug（Issue #6 / PR #7，感谢 @dafeiyu-9527）。**

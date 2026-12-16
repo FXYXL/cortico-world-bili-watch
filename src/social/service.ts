@@ -1004,7 +1004,7 @@ export class BiliService {
         );
       }
       if (!brief || !brief.mention || JSON.stringify(brief.mention) !== JSON.stringify(st.owner)) {
-        throw new BiliError('推荐凭据无效：请重新 bili_recommend({ action: "prepare" })。', 'rejected');
+        throw new BiliError('推荐凭据无效：请重新 bili_prepare({ action: "prepare", recommend: true, ... })。', 'rejected');
       }
     }
 

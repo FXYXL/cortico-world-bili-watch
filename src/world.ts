@@ -22,7 +22,7 @@ import type { Language, ToolDef, ToolOutcome, World, WorldHost, WorldWebUiDecl }
 import type { WorldContext } from 'cortico/world.ts';
 
 import { mergeConfig, BILI_WATCH_ID, type BiliWatchConfig } from './config.ts';
-import { BILI_WATCH_TOOL_DECLS } from './tools.ts';
+import { activeToolNames, BILI_WATCH_TOOL_DECLS } from './tools.ts';
 import { BiliClient } from './core/client.ts';
 // **不要静态 import 浏览器层**：它依赖 playwright-core，没装时会让整个插件加载失败。
 // 改成用到时才 import（见 browser()）。
@@ -66,15 +66,11 @@ import {
 } from './world/shared.ts';
 import { probeTool, storyboardTool, zoomTool, locateTool, subtitlesTool } from './world/read-tools.ts';
 import {
-  searchTool,
-  videoInfoTool,
   commentsTool,
   prepareTool,
   publishTool,
-  recommendTool,
   inboxTool,
   roamTool,
-  focusTool,
 } from './world/social-tools.ts';
 import { discoverTool, reactTool, watchlistTool } from './world/discover-tools.ts';
 import { dmTool, pollDm, dynamicTool, publishDynamic } from './world/dm-dynamic.ts';
@@ -1027,8 +1023,8 @@ export class BiliWatchWorld implements World {
       '',
       `【推荐给主人】今天还能推荐 ${st.remaining} 次（上限 ${st.maxDaily}，` +
         '**这是打包这句时的数字，以 prepare 返回的实际剩余为准**）。' +
-        '逛到真心觉得主人会喜欢的视频，`bili_recommend({ action: "status" })` 看清单，' +
-        '再 prepare → publish：会在评论区 @ 主人说一句，正文写给他看的话或评价都行。',
+        '逛到真心觉得主人会喜欢的视频，`bili_status({ recommend: true })` 看清单，' +
+        '再 `bili_prepare({ action: "prepare", recommend: true, target, draft })` → `bili_publish({ briefId, text })`：会在评论区 @ 主人说一句，正文写给他看的话或评价都行。',
       '主人喜欢什么（**只是参考，不是任务清单**，不用照着找，也不必凑次数）：' +
         (likes.length ? likes.join(' / ') : '（没填，凭你自己判断）'),
       '**顺序**：如果打算推荐，就让它成为本轮第一条公开发评（两条评论之间有最小间隔）。' +
@@ -1048,25 +1044,26 @@ export class BiliWatchWorld implements World {
       video_locate: (a, c) => locateTool(this, a, c),
       video_subtitles: (a, c) => subtitlesTool(this, a, c),
       // 社交
-      bili_search: (a, c) => searchTool(this, a, c),
-      bili_video: (a, c) => videoInfoTool(this, a, c),
       bili_comments: (a, c) => commentsTool(this, a, c),
       bili_prepare: (a, c) => prepareTool(this, a, c),
       bili_publish: (a, c) => publishTool(this, a, c),
       bili_inbox: (a, c) => inboxTool(this, a, c),
       bili_roam: (a) => roamTool(this, a),
-      bili_focus: (a, c) => focusTool(this, a, c),
       bili_dynamic: (a, c) => dynamicTool(this, a, c),
       bili_dm: (a, c) => dmTool(this, a, c),
       bili_watch: (a, c) => watchTool(this, a, c),
-      bili_status: () => statusTool(this),
-      bili_recommend: (a, c) => recommendTool(this, a, c),
+      bili_status: (a, c) => statusTool(this, a, c),
       bili_discover: (a, c) => discoverTool(this, a, c),
       bili_react: (a, c) => reactTool(this, a, c),
       bili_watchlist: (a, c) => watchlistTool(this, a, c),
     };
 
-    return BILI_WATCH_TOOL_DECLS.map((decl) => ({
+    const visible = activeToolNames(this.cfg(), {
+      hasRoamHistory: this.store.roams().length > 0,
+      hasPendingInbox: this.service.pendingReplies().length > 0,
+    });
+
+    return BILI_WATCH_TOOL_DECLS.filter((decl) => visible.has(decl.name)).map((decl) => ({
       name: decl.name,
       description: decl.description,
       parameters: decl.parameters,

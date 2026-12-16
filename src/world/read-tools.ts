@@ -19,7 +19,7 @@ import { formatBiliProbe, formatLocalProbe, clock } from '../read/probe-text.ts'
 import { type Engine } from '../engine/load.js';
 import { worldDirs } from '../paths.ts';
 import type { BiliWatchWorld } from '../world.ts';
-import { type Args, mb, LONG_VIDEO_SEC, isBili, todayKey, readUsage, writeUsage } from './shared.ts';
+import { type Args, clean, mb, LONG_VIDEO_SEC, isBili, todayKey, readUsage, writeUsage } from './shared.ts';
 
 /**
  * 取一条视频的弹幕池（带缓存）。
@@ -103,10 +103,17 @@ export async function probeTool(
           withCookie: Boolean(world.cookie()),
           audio,
         }) +
-        // 上一轮鱼在 probe 之后直接拿空 oid 读评论，白跑一次。这里只加一行指引，
-        // 不改回执结构；aid 由 bili_video 给（那个回执已经写了）。
-        '\n要读评论区：target.oid 填 aid、BV 号或视频链接都行（本地换算），别传空值。' +
+        // 不改回执结构；补出 aid、简介与按需字幕全文（合并原 bili_video 能力）
+        `\naid=${meta.aid}｜要读评论区：target.oid 填 aid、BV 号或视频链接都行（本地换算），别传空值。` +
+        (meta.description ? `\n简介：${clean(meta.description, 400)}` : '') +
         (meta.season ? `\n${seasonLine(meta.season)}` : '') +
+        (args.subtitles === true && subtitle.available && subtitle.segments.length
+          ? `\n字幕正文（${subtitle.langDoc}，共 ${subtitle.segments.length} 句）：\n` +
+            subtitle.segments
+              .map((s) => `[${clock(s.from)}] ${s.text}`)
+              .join('\n')
+              .slice(0, 4000)
+          : '') +
         (aiSummary
           ? `\n${formatAiSummary(aiSummary)}\n（提纲可以帮你挑从哪段开始 storyboard；要说画面里的事，先自己看。）`
           : '') +

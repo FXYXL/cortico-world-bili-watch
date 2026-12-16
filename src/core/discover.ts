@@ -222,7 +222,7 @@ export function formatDiscoverList(heading: string, items: DiscoverVideo[]): str
       return `${i + 1}. ${v.id}｜${v.title} — ${v.author}${meta ? ` (${meta})` : ''}`;
     }),
     '',
-    '挑感兴趣的用 video_probe / video_storyboard 看，或用 bili_video 读详情。',
+    '挑感兴趣的用 video_probe / video_storyboard 看。',
   ];
   return lines.join('\n');
 }

@@ -71,7 +71,7 @@ export async function searchTool(
       ...items.map((v: any, i: number) => `${i + 1}. ${v.title} — ${v.author}${v.duration ? ` (${v.duration})` : ''}\n   ${v.id}`),
       '',
       '这是按关键词找到的视频，不代表"这个账号有没有作品"。',
-      '用 bili_video 读详情；要看画面和台词用 video_storyboard。',
+      '用 video_probe 读详情与字幕；要看画面和台词用 video_storyboard。',
     ].join('\n'),
   };
 }
@@ -168,6 +168,9 @@ export async function prepareTool(
     const b = world.store.brief(id);
     if (!b) return { text: '找不到这份凭据（可能已过期或换了目标）。重新 prepare 一次。', failed: true };
     return { text: JSON.stringify(b) };
+  }
+  if (args.recommend === true) {
+    return recommendTool(world, { ...args, action: 'prepare' }, callCtx);
   }
 
   const acc = world.service.currentAccount ?? (await world.service.connect(callCtx.signal));
@@ -361,6 +364,14 @@ export async function publishTool(
   args: Args,
   callCtx: { signal?: AbortSignal },
 ): Promise<ToolOutcome> {
+  const existingBrief = args.briefId ? (world.store.brief(String(args.briefId)) as any) : undefined;
+  const isRecommend =
+    args.recommend === true ||
+    Boolean(existingBrief?.recommend) ||
+    existingBrief?.purpose === '把喜欢的视频 @ 给主人';
+  if (isRecommend) {
+    return recommendTool(world, { ...args, action: 'publish' }, callCtx);
+  }
   if (args.roamId) {
     const roam = String(args.roamId);
     const t = args.target ? normalizeTargetArg(args.target) : undefined;
@@ -431,8 +442,8 @@ export async function recommendTool(
         '**顺序**：如果本轮打算推荐，就让它成为你的**第一条公开发评**。' +
       '回不回别人的楼完全由你决定，也完全可以只推荐、什么都不回；' +
       '只是别在推荐之前先发别的评论，否则会被两条评论的最小间隔挡住。',
-        '想推荐就 bili_recommend({ action: "prepare", target, draft })，核对后',
-        'bili_recommend({ action: "publish", briefId, text }) —— 不用编 requestId。',
+        '想推荐就 bili_prepare({ action: "prepare", recommend: true, target, draft })，核对后',
+        'bili_publish({ briefId, text }) —— 不用编 requestId。',
         '不喜欢就不推荐，别为凑次数硬发。',
       ].join('\n'),
     };
@@ -520,6 +531,7 @@ export async function recommendTool(
       target,
       createdAt: new Date().toISOString(),
       purpose: '把喜欢的视频 @ 给主人',
+      recommend: true,
       draft,
       nearby: [],
       recentOwn: [],
@@ -534,7 +546,7 @@ export async function recommendTool(
     const wait = recommendWaitSeconds(world, acc.id);
     return {
       text: [
-        '【推荐凭据】核对无误后用 bili_recommend({ action: "publish", briefId, text }) 发出去。',
+        '【推荐凭据】核对无误后用 bili_publish({ briefId, text }) 发出去。',
         '',
         `视频：${videoTitle || `av${target.oid}`}`,
         `链接：${videoUrl}`,
@@ -697,7 +709,7 @@ export async function roamTool(world: BiliWatchWorld, args: Args): Promise<ToolO
         return {
           text:
             '现在没有待开始的闲逛机会（observe 还没给，或者今天的机会已经用完了）。\n' +
-            '等机会来了再 begin；急着看某条具体视频可以直接 bili_video / bili_comments。',
+            '等机会来了再 begin；急着看某条具体视频可以直接 video_probe / bili_comments。',
           failed: true,
         };
       }
