@@ -407,13 +407,10 @@ export const BILI_WATCH_TOOL_DECLS: ReadonlyArray<Omit<ToolDef, 'handler'>> = [
 ] as ReadonlyArray<Omit<ToolDef, 'handler'>>;
 
 /**
- * 按当前配置开关与本地状态决定这一轮要暴露给模型的工具集合。
- * 关掉的功能模块直接隐藏对应工具，由 Cortico 主循环通过 toolSignature 实时热更新，省去无效上下文。
+ * 按当前配置开关决定暴露给模型的工具集合（纯配置驱动，不依赖运行态）。
+ * 关掉的功能模块直接隐藏对应工具；开关变化后需重启 World 或重载系统前缀生效。
  */
-export function activeToolNames(
-  cfg: BiliWatchConfig,
-  state: { hasRoamHistory?: boolean; hasPendingInbox?: boolean } = {},
-): Set<string> {
+export function activeToolNames(cfg: BiliWatchConfig): Set<string> {
   const names = new Set<string>([
     'video_probe',
     'video_storyboard',
@@ -431,10 +428,10 @@ export function activeToolNames(
     names.add('bili_prepare');
     names.add('bili_publish');
   }
-  if (cfg.monitor.enabled || cfg.posting.enabled || state.hasPendingInbox) {
+  if (cfg.monitor.enabled || cfg.posting.enabled) {
     names.add('bili_inbox');
   }
-  if (cfg.roaming.enabled || state.hasRoamHistory) {
+  if (cfg.roaming.enabled) {
     names.add('bili_roam');
   }
   if (cfg.dynamics.enabled) {

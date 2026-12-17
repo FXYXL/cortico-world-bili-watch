@@ -57,7 +57,7 @@ test('动态暴露工具：默认配置下隐藏未开启的社交模块工具�
   assert.equal(def.has('bili_react'), false);
 });
 
-test('动态暴露工具：逐项打开开关或存在历史记录时自动恢复对应工具', () => {
+test('动态暴露工具：纯配置开关驱动，逐项开启后自动包含对应工具', () => {
   const full = activeToolNames(
     mergeConfig({
       posting: { enabled: true },
@@ -69,9 +69,8 @@ test('动态暴露工具：逐项打开开关或存在历史记录时自动恢�
   );
   assert.equal(full.size, BILI_WATCH_TOOL_DECLS.length);
 
-  // 关掉闲逛但有历史记录时仍保留 bili_roam 供查看过/评过
-  const withHistory = activeToolNames(mergeConfig({ roaming: { enabled: false } }), {
-    hasRoamHistory: true,
-  });
-  assert.equal(withHistory.has('bili_roam'), true);
+  // 关闭通知监听且关闭发评时，bili_inbox 也随配置隐藏
+  const minimal = activeToolNames(mergeConfig({ monitor: { enabled: false }, posting: { enabled: false } }));
+  assert.equal(minimal.has('bili_inbox'), false);
+  assert.equal(minimal.size, 11);
 });

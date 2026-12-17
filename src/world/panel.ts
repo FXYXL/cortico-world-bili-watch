@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import type { Language, ToolOutcome, WorldWebUiDecl } from 'cortico/core/types.ts';
 import { coerceGroupValues, setByPath } from 'cortico/core/config-schema.ts';
 import { BILI_WATCH_CONFIG_GROUP } from '../config-group.ts';
+import { activeToolNames } from '../tools.ts';
 import { BiliClient, cookieField } from '../core/client.ts';
 import { countDynamicPostsToday } from '../core/dynamic-types.ts';
 import { worldDirs } from '../paths.ts';
@@ -226,11 +227,16 @@ export function saveConfig(world: BiliWatchWorld, raw: unknown): { message: stri
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('设置格式无效');
   const checked = coerceGroupValues(BILI_WATCH_CONFIG_GROUP, raw as Record<string, unknown>, 'zh');
   if ('error' in checked) throw new Error(checked.error);
+  const beforeTools = [...activeToolNames(world.cfg())].sort().join(',');
   const patch: Record<string, unknown> = {};
   for (const [path, value] of Object.entries(checked.values)) {
     setByPath(patch, path.slice('worlds.bili-watch.'.length), value);
   }
   if (Object.keys(patch).length) world.ctx.persist(patch as never);
+  const afterTools = [...activeToolNames(world.cfg())].sort().join(',');
+  if (beforeTools !== afterTools) {
+    return { message: '已保存；工具列表已变化，请重启本 World 或点顶部「重载系统前缀」生效' };
+  }
   return { message: '已保存，即时生效' };
 }
 

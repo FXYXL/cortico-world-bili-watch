@@ -1058,10 +1058,7 @@ export class BiliWatchWorld implements World {
       bili_watchlist: (a, c) => watchlistTool(this, a, c),
     };
 
-    const visible = activeToolNames(this.cfg(), {
-      hasRoamHistory: this.store.roams().length > 0,
-      hasPendingInbox: this.service.pendingReplies().length > 0,
-    });
+    const visible = activeToolNames(this.cfg());
 
     return BILI_WATCH_TOOL_DECLS.filter((decl) => visible.has(decl.name)).map((decl) => ({
       name: decl.name,
