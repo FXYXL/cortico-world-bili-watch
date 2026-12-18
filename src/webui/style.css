@@ -138,6 +138,11 @@
 .bw-body { font-size: 14px; line-height: 1.9; white-space: pre-wrap; }
 .bw-event-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
 .bw-event-actions button { font-size: 11px; padding: 5px 10px; }
+.bw-draft-mention { font-size: 12px; opacity: .72; margin: 4px 0 6px; }
+.bw-draft-edit { width: 100%; min-height: 76px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--bw-line); background: var(--bw-surface); color: inherit; font: inherit; font-size: 13px; line-height: 1.7; resize: vertical; box-sizing: border-box; margin-top: 6px; }
+.bw-draft-edit:focus { outline: none; border-color: var(--bw-accent); }
+.bw-btn-approve { border-color: var(--bw-accent); background: color-mix(in srgb, var(--bw-accent) 16%, transparent); font-weight: 550; }
+.bw-tag[data-k="queued"] { color: var(--bw-warn); border-color: color-mix(in srgb, var(--bw-warn) 45%, transparent); }
 .bw-pill { font-size: 10px; border-radius: 6px; padding: 1px 6px; border: 1px solid currentColor; opacity: .9; }
 .bw-pill[data-v="public"] { color: var(--bw-good); }
 .bw-pill[data-v="self-only"] { color: var(--bw-bad); }

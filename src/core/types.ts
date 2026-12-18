@@ -120,7 +120,7 @@ export interface InboxItem {
 }
 
 /** 一次发送的结局。**这五个状态不能混** —— 弄混就是重发或漏发。 */
-export type SendStatus = 'sending' | 'sent' | 'unknown' | 'rejected';
+export type SendStatus = 'queued' | 'sending' | 'sent' | 'unknown' | 'rejected';
 
 export interface VisibilityReport {
   /** `public` = 访客看得到；`self-only` = 平台判定仅自己可见；`unconfirmed` = 核不了。 */

@@ -57,6 +57,8 @@ export function publishReceipt(
         : visibility === 'public'
           ? '已发出，访客可见。'
           : '已受理（公开与否待核实）：**不要重发**。';
+  } else if (record.status === 'queued') {
+    next = '已进入主人草稿审批队列，等待主人在面板批准后发出；不要重复提交。';
   } else if (record.status === 'unknown') {
     next = '结果未知：用**同一个 briefId** 重试，别换文案、别换编号。';
   } else if (record.status === 'sending') {
@@ -74,4 +76,47 @@ export function publishReceipt(
     ...(record.status !== 'sent' && detail ? { detail } : {}),
     ...(delivery?.state ? { delivery: String(delivery.state) } : {}),
   };
+}
+
+/** 构造草稿门审批结果（批准 / 改字批准 / 驳回）的内部提醒文案，不含第三方内容。 */
+export function formatApprovalNotice(input: {
+  action: 'approved' | 'rejected';
+  targetRef: string;
+  originalText: string;
+  finalText?: string;
+  status?: SendRecord['status'];
+  visibility?: string;
+  detail?: string;
+}): string {
+  const orig = pick(input.originalText, 120) ?? '';
+  const final = pick(input.finalText ?? input.originalText, 120) ?? orig;
+  const edited = input.action === 'approved' && final !== orig;
+
+  if (input.action === 'rejected') {
+    const why = pick(input.detail, 80) ?? '主人在面板驳回';
+    return `[草稿审批提醒] 主人驳回了你在 ${input.targetRef} 下的评论草稿：「${orig}」（${why}）。本条不发，无需重试。`;
+  }
+
+  if (input.status === 'rejected') {
+    const why = pick(input.detail, 100) ?? '平台未通过';
+    return `[草稿审批提醒] 主人尝试批准发送你在 ${input.targetRef} 下的评论草稿${edited ? '（已修改文案）' : ''}，但平台未通过：${why}。`;
+  }
+  if (input.status === 'unknown') {
+    return `[草稿审批提醒] 主人已批准发送你在 ${input.targetRef} 下的评论草稿${edited ? '（已修改文案）' : ''}，发送结果待核实，请勿重发。`;
+  }
+
+  const visText =
+    input.visibility === 'public'
+      ? '访客可见'
+      : input.visibility === 'self-only'
+        ? '仅自己可见'
+        : '平台已受理';
+  if (edited) {
+    return (
+      `[草稿审批提醒] 主人修改并批准发送了你在 ${input.targetRef} 下的评论草稿：\n` +
+      `原稿：「${orig}」\n` +
+      `改后发出：「${final}」（${visText}）。无需重发。`
+    );
+  }
+  return `[草稿审批提醒] 主人已批准并发送了你在 ${input.targetRef} 下的评论草稿：「${final}」（${visText}）。无需重发。`;
 }

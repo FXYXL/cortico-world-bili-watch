@@ -226,6 +226,21 @@ export const BILI_WATCH_CONFIG_GROUP: ConfigGroup = {
         description: '总开关。关掉后所有发送都被拒绝（prepare 仍然可用）。',
         'x-hot': true,
       },
+      'worlds.bili-watch.posting.requireApproval': {
+        type: 'boolean',
+        title: '发评论前先经我批准（草稿门）',
+        description:
+          '开启后，桌宠调用发评论时不会立刻发到 B 站，而是先进入面板「视频与对话 → 待批准」草稿队列；' +
+          '你可以直接批准发送、顺手改两字再发，或驳回。默认关。',
+        'x-hot': true,
+      },
+      'worlds.bili-watch.posting.notifyApprovalOutcome': {
+        type: 'boolean',
+        title: '草稿审批结果提醒桌宠',
+        description:
+          '开启后，你在面板「批准 / 修改并批准 / 驳回」评论草稿时，会自动给桌宠推一条结果提醒（默认关）。',
+        'x-hot': true,
+      },
       'worlds.bili-watch.posting.transport': {
         type: 'string',
         title: '发评方式',

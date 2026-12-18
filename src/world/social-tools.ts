@@ -29,7 +29,7 @@ import { type Args, clean, isBili, normalizeTargetArg, PUBLIC_VOICE_GUIDANCE, ad
  */
 export function recommendWaitSeconds(world: BiliWatchWorld, accountId: string): number {
   const last = (world.store.outbox() as any[])
-    .filter((r) => r.accountId === accountId && r.status !== 'rejected')
+    .filter((r) => r.accountId === accountId && r.status !== 'rejected' && r.status !== 'queued')
     .at(-1);
   if (!last) return 0;
   const gap = (Date.now() - Date.parse(last.createdAt)) / 1000;

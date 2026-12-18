@@ -739,6 +739,7 @@ export class BiliService {
     accountId: string,
     recipientId: string | undefined,
     ownerAutoReply = false,
+    checkInterval = true,
   ): void {
     const cfg = this.cfg;
     if (!cfg.posting.enabled) {
@@ -783,10 +784,11 @@ export class BiliService {
       }
     }
 
-    // 两条评论之间的最小间隔
+    // 两条评论之间的最小间隔（草稿入队尚未真正外发，不卡间隔；待批草稿本身也不计为最近外发）
+    if (!checkInterval) return;
     const last = this.d.store
       .outbox()
-      .filter((r) => r.accountId === accountId && r.status !== 'rejected')
+      .filter((r) => r.accountId === accountId && r.status !== 'rejected' && r.status !== 'queued')
       .at(-1);
     if (last) {
       const gap = (Date.now() - Date.parse(last.createdAt)) / 1000;
@@ -1101,7 +1103,14 @@ export class BiliService {
         throw new PublicReplySkipped(limit);
       }
     }
-    this.assertQuota(kind, acc.id, recipientId, Boolean(inboxItem && this.isAutoReply(inboxItem)));
+    const requireApproval = Boolean(cfg.posting.requireApproval);
+    this.assertQuota(
+      kind,
+      acc.id,
+      recipientId,
+      Boolean(inboxItem && this.isAutoReply(inboxItem)),
+      !requireApproval,
+    );
 
     const limited = this.storageLimit();
     if (limited) {
@@ -1111,7 +1120,8 @@ export class BiliService {
 
     signal?.throwIfAborted();
 
-    // ── 落盘占位：崩在这里也能看出"可能发出去了" ─────────────────────
+    // ── 落盘占位：崩在这里也能看出"可能发出去了"；开启草稿门时落盘为 queued 待主人在面板批准 ──
+    const initialStatus: SendRecord['status'] = requireApproval ? 'queued' : 'sending';
     const record: SendRecord = {
       id: randomUUID(),
       operationId,
@@ -1120,7 +1130,7 @@ export class BiliService {
       accountId: acc.id,
       target,
       text,
-      status: 'sending',
+      status: initialStatus,
       createdAt: new Date().toISOString(),
       kind,
       ...(recipientId ? { recipientId } : {}),
@@ -1142,25 +1152,96 @@ export class BiliService {
           }
         : {}),
     };
-    this.d.store.reserve({
-      id: record.id,
-      operationId: record.operationId,
-      platform: record.platform,
-      requestId: record.requestId,
-      accountId: record.accountId,
-      target: record.target,
-      text: record.text,
-      kind: record.kind,
-      ...(record.recipientId ? { recipientId: record.recipientId } : {}),
-      ...(record.inboxId ? { inboxId: record.inboxId } : {}),
-      ...(record.roamId ? { roamId: record.roamId } : {}),
-      ...(record.mention ? { mention: record.mention } : {}),
-      ...(record.focusOwnerId ? { focusOwnerId: record.focusOwnerId } : {}),
-      ...(record.ownerAutoReply ? { ownerAutoReply: record.ownerAutoReply } : {}),
-      ...(record.revised ? { revised: true } : {}),
-      ...(record.preparation ? { preparation: record.preparation } : {}),
-    });
+    this.d.store.reserve(
+      {
+        id: record.id,
+        operationId: record.operationId,
+        platform: record.platform,
+        requestId: record.requestId,
+        accountId: record.accountId,
+        target: record.target,
+        text: record.text,
+        kind: record.kind,
+        ...(record.recipientId ? { recipientId: record.recipientId } : {}),
+        ...(record.inboxId ? { inboxId: record.inboxId } : {}),
+        ...(record.roamId ? { roamId: record.roamId } : {}),
+        ...(record.mention ? { mention: record.mention } : {}),
+        ...(record.focusOwnerId ? { focusOwnerId: record.focusOwnerId } : {}),
+        ...(record.ownerAutoReply ? { ownerAutoReply: record.ownerAutoReply } : {}),
+        ...(record.revised ? { revised: true } : {}),
+        ...(record.preparation ? { preparation: record.preparation } : {}),
+      },
+      initialStatus,
+    );
 
+    if (requireApproval) {
+      if (inboxItem) this.handleInbox(inboxItem.id, '已生成待批准草稿', 'replied');
+      return { ...record, submittedThisCall: false, delivery: describeDelivery(record) };
+    }
+
+    return this.transmit(record, signal);
+  }
+
+  /**
+   * 面板人工批准一条待审草稿并真正发出（允许主人顺手微调文案）。
+   * 仅由面板 UI 调用，模型没有任何工具能调用它。
+   */
+  async approveDraft(id: string, editedText?: string, signal?: AbortSignal): Promise<PublishResult> {
+    const prior = this.d.store.getSend(id);
+    if (!prior) throw new BiliError('找不到这条草稿记录。', 'invalid');
+    if (prior.status !== 'queued') {
+      throw new BiliError(`这条草稿已处理过（当前状态：${prior.status}），无需重复操作。`, 'rejected');
+    }
+    const finalText = editedText !== undefined ? String(editedText).trim() : prior.text;
+    if (!finalText || finalText.length > 1000) {
+      throw new BiliError('评论应为 1–1000 字', 'invalid');
+    }
+    const acc = this.account ?? (await this.connect(signal));
+    if (prior.accountId && acc.id !== prior.accountId) {
+      throw new BiliError('当前登录账号与草稿所属账号不一致，请切回原账号或驳回此草稿。', 'auth');
+    }
+    const nowIso = new Date().toISOString();
+    const revised = prior.revised || finalText !== prior.text;
+    const sending: SendRecord = {
+      ...prior,
+      text: finalText,
+      status: 'sending',
+      createdAt: nowIso,
+      ...(revised ? { revised: true } : {}),
+    };
+    this.d.store.updateSend(prior.id, {
+      status: 'sending',
+      text: finalText,
+      createdAt: nowIso,
+      ...(revised ? { revised: true } : {}),
+    });
+    return this.transmit(sending, signal);
+  }
+
+  /** 面板人工驳回一条待审草稿，不再发出。 */
+  rejectDraft(id: string, reason = '主人在面板驳回'): SendRecord {
+    const prior = this.d.store.getSend(id);
+    if (!prior) throw new BiliError('找不到这条草稿记录。', 'invalid');
+    if (prior.status !== 'queued') {
+      throw new BiliError(`这条草稿已处理过（当前状态：${prior.status}）。`, 'rejected');
+    }
+    const updated = this.d.store.updateSend(prior.id, { status: 'rejected', detail: reason });
+    if (prior.inboxId) {
+      try {
+        this.d.store.updateInbox(prior.inboxId, {
+          status: 'handled',
+          handling: { kind: 'skip', reason },
+        });
+      } catch {
+        /* 原通知已清理时不影响驳回 */
+      }
+    }
+    return updated;
+  }
+
+  /** 真正把一条已抢占为 sending 的记录发给 B 站并完成访客可见性核验。 */
+  private async transmit(record: SendRecord, signal?: AbortSignal): Promise<PublishResult> {
+    const { target, text, mention, accountId, inboxId } = record;
     try {
       /**
        * **按配置选发送通道**。
@@ -1172,20 +1253,20 @@ export class BiliService {
        * 所以 browser 的失败一律当 `unknown` 处理，只有 api 能明确区分"确定没发出去"。
        */
       const transport = this.cfg.posting.transport ?? 'api';
-      const dynamicUrl = target.type !== 1 ? this.dynamicUrlFor(acc.id, target) : undefined;
+      const dynamicUrl = target.type !== 1 ? this.dynamicUrlFor(accountId, target) : undefined;
       const receipt =
         transport === 'browser' && this.d.browser
           ? await this.d.browser.send(
               target,
               text,
               signal,
-              acc.id,
+              accountId,
               mention ?? undefined,
               dynamicUrl,
             )
           : await sendComment(this.d.client(), target, text, {
               signal,
-              expectedAccountId: acc.id,
+              expectedAccountId: accountId,
               ...(mention ? { mention } : {}),
             });
 
@@ -1217,7 +1298,13 @@ export class BiliService {
         ...(receipt.platformState !== undefined ? { platformState: receipt.platformState } : {}),
       });
 
-      if (inboxItem) this.handleInbox(inboxItem.id, '已回复', 'replied');
+      if (inboxId) {
+        try {
+          this.handleInbox(inboxId, '已回复', 'replied');
+        } catch {
+          /* 通知可能已清理，不影响发送结果 */
+        }
+      }
 
       return { ...done, submittedThisCall: true, delivery: describeDelivery(done) };
     } catch (error) {
@@ -1307,9 +1394,11 @@ export class BiliService {
     const cfg = this.cfg;
     const acc = this.account;
     const today = this.day();
-    const sentToday = this.d.store
-      .outbox()
-      .filter((r) => r.status !== 'rejected' && this.day(r.createdAt) === today).length;
+    const outbox = this.d.store.outbox();
+    const sentToday = outbox.filter(
+      (r) => r.status !== 'rejected' && r.status !== 'queued' && this.day(r.createdAt) === today,
+    ).length;
+    const queuedDrafts = outbox.filter((r) => r.status === 'queued').length;
     return {
       enabled: cfg.enabled,
       loggedIn: Boolean(this.d.secret(cfg.cookieSecret)),
@@ -1317,11 +1406,13 @@ export class BiliService {
       monitor: cfg.monitor,
       posting: {
         enabled: cfg.posting.enabled,
+        requireApproval: Boolean(cfg.posting.requireApproval),
         transport: cfg.posting.transport,
         replyPriority: this.pendingReplies().length,
       },
       pendingReplies: this.pendingReplies().length,
-      unknownSends: this.d.store.outbox().filter((r) => r.status === 'unknown').length,
+      queuedDrafts,
+      unknownSends: outbox.filter((r) => r.status === 'unknown').length,
       sentToday,
       lastPollAt: this.lastPollAt,
       lastError: this.lastError,
@@ -1357,6 +1448,12 @@ export function describeDelivery(r: Pick<SendRecord, 'status' | 'visibility' | '
     return {
       state: 'accepted',
       summary: '平台已受理并返回编号，公开与否尚未核实；这不是失败，不要重发。',
+    };
+  }
+  if (r.status === 'queued') {
+    return {
+      state: 'queued',
+      summary: '已进入主人草稿审批队列，等待主人在面板批准后发出；不要重复提交。',
     };
   }
   if (r.status === 'unknown') {

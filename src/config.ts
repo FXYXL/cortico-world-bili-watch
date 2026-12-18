@@ -203,6 +203,10 @@ export interface DynamicsConfig {
 
 export interface PostingConfig {
   enabled: boolean;
+  /** 草稿门：发评论前先入队等待主人在面板批准（可微调文案）后再真正发出。默认关。 */
+  requireApproval: boolean;
+  /** 草稿门审批结果（批准 / 修改后批准 / 驳回）是否推送消息提醒桌宠。默认关。 */
+  notifyApprovalOutcome: boolean;
   /** `api` 走接口；`browser` 用真实浏览器点评论框。 */
   transport: 'api' | 'browser';
   /** 两条评论最少间隔（秒）。 */
@@ -478,6 +482,8 @@ export const BILI_WATCH_DEFAULTS: BiliWatchConfig = {
   // 发评默认关。**transport 默认 api**：不用开浏览器，最省事。
   posting: {
     enabled: false,
+    requireApproval: false,
+    notifyApprovalOutcome: false,
     transport: 'api',
     minIntervalSec: 60,
     maxDailyComments: 80,

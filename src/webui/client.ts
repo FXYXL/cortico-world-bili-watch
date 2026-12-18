@@ -58,7 +58,15 @@ function when(value: string | number | undefined): string {
 }
 
 const statusLabel = (s?: string): string =>
-  s === 'sent' ? '已受理' : s === 'unknown' ? '待核实' : s === 'sending' ? '提交中' : '未发出';
+  s === 'queued'
+    ? '待批准'
+    : s === 'sent'
+      ? '已受理'
+      : s === 'unknown'
+        ? '待核实'
+        : s === 'sending'
+          ? '提交中'
+          : '未发出';
 
 const visLabel = (v?: string): string =>
   v === 'public' ? '访客可见' : v === 'self-only' ? '仅自己可见' : '待核验';
@@ -421,9 +429,10 @@ export function mountDesk(ctx: WebUiPanelContext): void {
   const filters = el('div', null, 'bw-filters');
   // 默认打开「已发出」：用户最常看的是"我说过什么、谁回了我"；
   // 待回应有顶部读数盯着，需要时再切。
-  let filter: 'pending' | 'sent' | 'all' = 'sent';
+  let filter: 'pending' | 'queued' | 'sent' | 'all' = 'sent';
   const filterButtons: Record<string, HTMLButtonElement> = {};
   for (const [key, label] of [
+    ['queued', '待批准'],
     ['pending', '待回应'],
     ['sent', '已发出'],
     ['all', '全部'],
@@ -472,6 +481,8 @@ export function mountDesk(ctx: WebUiPanelContext): void {
   root.append(roam);
 
   const expanded = new Set<string>(ctx.memo.get<string[]>('expanded', []) ?? []);
+  // 暂存主人正在微调的待批草稿文案，避免面板刷新冲掉刚改过的字
+  const draftEdits = new Map<string, string>();
 
   function say(text: string, bad = false): void {
     banner.textContent = text;
@@ -499,7 +510,20 @@ export function mountDesk(ctx: WebUiPanelContext): void {
     const tags = el('div', null, 'bw-tags');
     tags.append(tag(e.label));
     if (e.direction === 'outgoing') {
-      if (e.status) tags.append(tag(statusLabel(e.status), e.status === 'rejected' ? 'bad' : e.status === 'sent' ? 'good' : undefined));
+      if (e.status) {
+        tags.append(
+          tag(
+            statusLabel(e.status),
+            e.status === 'rejected'
+              ? 'bad'
+              : e.status === 'sent'
+                ? 'good'
+                : e.status === 'queued'
+                  ? 'queued'
+                  : undefined,
+          ),
+        );
+      }
       if (e.visibility) tags.append(tag(visLabel(e.visibility), e.visibility === 'public' ? 'good' : undefined));
     } else if (e.pending) {
       tags.append(tag('待回应', 'pending'));
@@ -522,9 +546,63 @@ export function mountDesk(ctx: WebUiPanelContext): void {
       quote.append(el('div', short(e.quote.text, 300)));
       wrap.append(quote);
     }
-    wrap.append(el('div', short(e.text || '（空）', 900), 'bw-body'));
-
     const actions = el('div', null, 'bw-event-actions');
+    if (e.direction === 'outgoing' && e.status === 'queued') {
+      if (e.mention) {
+        wrap.append(
+          el('div', `发送时会自动 @ ${e.mention.name}（UID ${e.mention.id}），正文里不用手写 @`, 'bw-draft-mention'),
+        );
+      }
+      const editor = el('textarea', null, 'bw-draft-edit') as HTMLTextAreaElement;
+      editor.maxLength = 1000;
+      editor.rows = 3;
+      editor.value = draftEdits.has(e.id) ? draftEdits.get(e.id)! : e.text || '';
+      editor.addEventListener('input', () => {
+        draftEdits.set(e.id, editor.value);
+      });
+      wrap.append(editor);
+
+      const approveBtn = el('button', '批准并发送', 'bw-btn-approve');
+      const rejectBtn = el('button', '驳回');
+      approveBtn.addEventListener('click', () => {
+        const nextText = editor.value.trim();
+        if (!nextText) {
+          say('草稿正文不能为空。', true);
+          return;
+        }
+        approveBtn.disabled = true;
+        rejectBtn.disabled = true;
+        approveBtn.textContent = '发送中…';
+        void act(async () => {
+          const res = (await ctx.invoke('approve-draft', [e.id, nextText])) as {
+            ok?: boolean;
+            status?: string;
+            error?: string;
+          };
+          if (res?.ok !== false) draftEdits.delete(e.id);
+          return res;
+        }, '已批准并发送到 B 站。').finally(() => {
+          approveBtn.disabled = false;
+          rejectBtn.disabled = false;
+          approveBtn.textContent = '批准并发送';
+        });
+      });
+      rejectBtn.addEventListener('click', () => {
+        approveBtn.disabled = true;
+        rejectBtn.disabled = true;
+        void act(async () => {
+          const res = await ctx.invoke('reject-draft', [e.id, '主人在面板驳回']);
+          draftEdits.delete(e.id);
+          return res;
+        }, '已驳回该草稿，不会发送。');
+      });
+      actions.append(approveBtn, rejectBtn);
+    } else {
+      wrap.append(el('div', short(e.text || '（空）', 900), 'bw-body'));
+      if (e.direction === 'outgoing' && e.status === 'rejected' && e.detail) {
+        wrap.append(el('div', `说明：${short(e.detail, 200)}`, 'bw-draft-mention'));
+      }
+    }
     if (e.href) {
       const go = el('a', '定位到这条评论');
       (go as HTMLAnchorElement).href = e.href;
@@ -559,12 +637,13 @@ export function mountDesk(ctx: WebUiPanelContext): void {
 
   function cardNode(card: VideoCard): HTMLElement {
     const wrap = el('details', undefined, 'bw-card') as HTMLDetailsElement;
-    if (expanded.has(card.oid)) wrap.open = true;
+    if (expanded.has(card.oid) || (filter === 'queued' && card.counts.queued > 0)) wrap.open = true;
 
     const sum = el('summary');
     const main = el('div', null, 'bw-card-main');
     main.append(el('h4', card.title || `作品 ${card.oid}`));
     const tags = el('div', null, 'bw-tags');
+    if (card.counts.queued) tags.append(tag(`待批准 ${card.counts.queued}`, 'queued'));
     if (card.counts.pending) tags.append(tag(`待回应 ${card.counts.pending}`, 'pending'));
     if (card.counts.reply) tags.append(tag(`收到 ${card.counts.reply}`, 'reply'));
     if (card.counts.sent) tags.append(tag(`已发出 ${card.counts.sent}`, 'sent'));
@@ -572,7 +651,8 @@ export function mountDesk(ctx: WebUiPanelContext): void {
 
     const side = el('div', null, 'bw-card-side');
     side.append(el('time', when(card.lastAt)));
-    if (card.counts.pending) side.append(el('span', '点开看这一楼', 'bw-open-label'));
+    if (card.counts.queued) side.append(el('span', '点开审批草稿', 'bw-open-label'));
+    else if (card.counts.pending) side.append(el('span', '点开看这一楼', 'bw-open-label'));
     sum.append(main, side);
     wrap.append(sum);
 
@@ -617,7 +697,14 @@ export function mountDesk(ctx: WebUiPanelContext): void {
 
   function renderOverview(snap: TimelineSnapshot): void {
     overview.textContent = '';
+    const queuedCount = snap.usage.queued ?? 0;
+    if (filterButtons.queued) {
+      filterButtons.queued.textContent = queuedCount > 0 ? `待批准 (${queuedCount})` : '待批准';
+    }
     const items: Array<[string, string, boolean]> = [
+      ...(snap.usage.requireApproval || queuedCount > 0
+        ? [['待批准', String(queuedCount), queuedCount > 0] as [string, string, boolean]]
+        : []),
       ['待回应', String(snap.usage.pending), snap.usage.pending > 0],
       ['今日回复', `${snap.usage.repliesToday}/${snap.usage.repliesLimit}`, false],
       ['今日主动', `${snap.usage.proactiveToday}/${snap.usage.proactiveLimit}`, false],
@@ -740,11 +827,13 @@ export function mountDesk(ctx: WebUiPanelContext): void {
       list.append(
         el(
           'div',
-          filter === 'pending'
-            ? '没有待回应的消息。有人回复你、@ 你，或特别关注发了新作品，会出现在这里。'
-            : search.value
-              ? `没有匹配「${search.value}」的记录。`
-              : '还没有任何互动记录。',
+          filter === 'queued'
+            ? '没有待批准的评论草稿。开启「发评论前先经我批准（草稿门）」后，桌宠拟好的评论会先出现在这里等你确认。'
+            : filter === 'pending'
+              ? '没有待回应的消息。有人回复你、@ 你，或特别关注发了新作品，会出现在这里。'
+              : search.value
+                ? `没有匹配「${search.value}」的记录。`
+                : '还没有任何互动记录。',
           'bw-empty',
         ),
       );
@@ -756,7 +845,11 @@ export function mountDesk(ctx: WebUiPanelContext): void {
   }
 
   void load();
-  ctx.interval(() => void load(), 15_000);
+  ctx.interval(() => {
+    // 主人正在草稿编辑框里打字时，跳过自动轮询重绘，防止冲掉未保存的改动
+    if (document.activeElement instanceof HTMLTextAreaElement && root.contains(document.activeElement)) return;
+    void load();
+  }, 15_000);
   // 有 cookie 但没核验过：每分钟顺手核一次（只在面板开着时）
   ctx.interval(() => {
     if (loginBox.hasCookie() && !loginBox.lastVerified) void loginBox.check(true);

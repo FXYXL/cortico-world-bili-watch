@@ -14,6 +14,7 @@ import { BILI_WATCH_CONFIG_GROUP } from '../config-group.ts';
 import { activeToolNames } from '../tools.ts';
 import { BiliClient, cookieField } from '../core/client.ts';
 import { countDynamicPostsToday } from '../core/dynamic-types.ts';
+import { formatApprovalNotice } from '../social/receipt.ts';
 import { worldDirs } from '../paths.ts';
 import { buildDigest, buildTimeline } from '../webui/data.ts';
 import type { BiliWatchWorld } from '../world.ts';
@@ -86,6 +87,7 @@ export async function statusTool(
       monitor: { ...cfg.monitor, lastPollAt: svc.lastPollAt, lastError: svc.lastError },
       posting: {
         enabled: cfg.posting.enabled,
+        requireApproval: Boolean(cfg.posting.requireApproval),
         transport: cfg.posting.transport,
         minIntervalSec: cfg.posting.minIntervalSec,
       },
@@ -101,7 +103,12 @@ export async function statusTool(
             同一人上限: svc.quota.perPersonLimit,
           }
         : null,
-      pending: { replies: svc.pendingReplies, unknownSends: svc.unknownSends, sentToday: svc.sentToday },
+      pending: {
+        replies: svc.pendingReplies,
+        ...(svc.queuedDrafts > 0 ? { queuedDrafts: svc.queuedDrafts } : {}),
+        unknownSends: svc.unknownSends,
+        sentToday: svc.sentToday,
+      },
       roaming: world.roaming.status(),
       focus: acc
         ? world.focusWatcher.status(acc.id)
@@ -284,6 +291,8 @@ export async function panelInvoke(
 
   const usage = {
     pending: svc.pendingReplies,
+    queued: svc.queuedDrafts,
+    requireApproval: Boolean(cfg.posting.requireApproval),
     // **今日**发出，不是全时段总数（之前每个记录都算进来，面板上永远显示 62/80）
     sentToday: svc.sentToday,
     sentLimit: cfg.posting.maxDailyComments,
@@ -553,6 +562,64 @@ export async function panelInvoke(
         .verify(id)
         .then((r) => ({ ok: Boolean(r), visibility: r?.visibility ?? null }));
     }
+    case 'approve-draft': {
+      const id = String(args[0] ?? '');
+      const text = typeof args[1] === 'string' ? args[1] : undefined;
+      const before = world.store.getSend(id);
+      const r = await world.service.approveDraft(id, text);
+      if (cfg.posting.notifyApprovalOutcome && before) {
+        const v = world.store.video(before.target.oid) as { id?: string } | undefined;
+        const targetRef =
+          before.target.type === 1
+            ? v?.id && /^BV[0-9A-Za-z]{10}$/.test(v.id)
+              ? v.id
+              : `av${before.target.oid}`
+            : `动态 ${before.target.oid}`;
+        await world.pushState(
+          formatApprovalNotice({
+            action: 'approved',
+            targetRef,
+            originalText: before.text,
+            finalText: r.text ?? before.text,
+            status: r.status,
+            visibility: r.visibility?.status,
+            detail: r.detail,
+          }),
+        );
+      }
+      return {
+        ok: r.status !== 'rejected',
+        status: r.status,
+        receiptId: r.receiptId,
+        visibility: r.visibility ?? null,
+        detail: r.detail,
+        ...(r.status === 'rejected' ? { error: r.detail ?? '平台未通过本次发送' } : {}),
+      };
+    }
+    case 'reject-draft': {
+      const id = String(args[0] ?? '');
+      const reason = typeof args[1] === 'string' && args[1].trim() ? args[1].trim() : undefined;
+      const before = world.store.getSend(id);
+      const rejected = world.service.rejectDraft(id, reason);
+      if (cfg.posting.notifyApprovalOutcome && before) {
+        const v = world.store.video(before.target.oid) as { id?: string } | undefined;
+        const targetRef =
+          before.target.type === 1
+            ? v?.id && /^BV[0-9A-Za-z]{10}$/.test(v.id)
+              ? v.id
+              : `av${before.target.oid}`
+            : `动态 ${before.target.oid}`;
+        await world.pushState(
+          formatApprovalNotice({
+            action: 'rejected',
+            targetRef,
+            originalText: before.text,
+            detail: rejected.detail,
+          }),
+        );
+      }
+      return { ok: true };
+    }
     case 'open': {
       const bvid = String(args[0] ?? '');
       if (!/^BV[0-9A-Za-z]{10}$/.test(bvid)) return { ok: false, reason: '不是 BV 号' };
@@ -574,6 +641,7 @@ export function buildWebUi(world: BiliWatchWorld, language: Language = 'zh'): Wo
   const usage = readUsage(dirs.state);
   const roaming = world.roaming.status();
   const pending = world.service.pendingReplies().length;
+  const queued = world.service.status().queuedDrafts;
   const verified = Boolean(world.service.currentAccount);
 
   return {
@@ -602,6 +670,9 @@ export function buildWebUi(world: BiliWatchWorld, language: Language = 'zh'): Wo
     ],
     badges: [
       { label: en ? 'Pending' : '待回应', value: pending, tone: pending > 0 ? 'on' : 'plain' },
+      ...(queued > 0
+        ? [{ label: en ? 'Drafts' : '待批准', value: queued, tone: 'on' as const }]
+        : []),
       { label: en ? 'Roam today' : '今日闲逛', value: `${roaming.usedToday}/${roaming.limits.maxDailySessions}`, tone: 'plain' },
       { label: en ? 'Images' : '今日出图', value: `${usage.calls}/${cfg.media.maxDailyCalls}`, tone: 'plain' },
       ...(cfg.dynamics.enabled

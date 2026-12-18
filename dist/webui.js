@@ -189,6 +189,18 @@ var BILI_WATCH_CONFIG_GROUP = {
         description: "\u603B\u5F00\u5173\u3002\u5173\u6389\u540E\u6240\u6709\u53D1\u9001\u90FD\u88AB\u62D2\u7EDD\uFF08prepare \u4ECD\u7136\u53EF\u7528\uFF09\u3002",
         "x-hot": true
       },
+      "worlds.bili-watch.posting.requireApproval": {
+        type: "boolean",
+        title: "\u53D1\u8BC4\u8BBA\u524D\u5148\u7ECF\u6211\u6279\u51C6\uFF08\u8349\u7A3F\u95E8\uFF09",
+        description: "\u5F00\u542F\u540E\uFF0C\u684C\u5BA0\u8C03\u7528\u53D1\u8BC4\u8BBA\u65F6\u4E0D\u4F1A\u7ACB\u523B\u53D1\u5230 B \u7AD9\uFF0C\u800C\u662F\u5148\u8FDB\u5165\u9762\u677F\u300C\u89C6\u9891\u4E0E\u5BF9\u8BDD \u2192 \u5F85\u6279\u51C6\u300D\u8349\u7A3F\u961F\u5217\uFF1B\u4F60\u53EF\u4EE5\u76F4\u63A5\u6279\u51C6\u53D1\u9001\u3001\u987A\u624B\u6539\u4E24\u5B57\u518D\u53D1\uFF0C\u6216\u9A73\u56DE\u3002\u9ED8\u8BA4\u5173\u3002",
+        "x-hot": true
+      },
+      "worlds.bili-watch.posting.notifyApprovalOutcome": {
+        type: "boolean",
+        title: "\u8349\u7A3F\u5BA1\u6279\u7ED3\u679C\u63D0\u9192\u684C\u5BA0",
+        description: "\u5F00\u542F\u540E\uFF0C\u4F60\u5728\u9762\u677F\u300C\u6279\u51C6 / \u4FEE\u6539\u5E76\u6279\u51C6 / \u9A73\u56DE\u300D\u8BC4\u8BBA\u8349\u7A3F\u65F6\uFF0C\u4F1A\u81EA\u52A8\u7ED9\u684C\u5BA0\u63A8\u4E00\u6761\u7ED3\u679C\u63D0\u9192\uFF08\u9ED8\u8BA4\u5173\uFF09\u3002",
+        "x-hot": true
+      },
       "worlds.bili-watch.posting.transport": {
         type: "string",
         title: "\u53D1\u8BC4\u65B9\u5F0F",
@@ -862,6 +874,8 @@ var BILI_WATCH_DEFAULTS = {
   // 发评默认关。**transport 默认 api**：不用开浏览器，最省事。
   posting: {
     enabled: false,
+    requireApproval: false,
+    notifyApprovalOutcome: false,
     transport: "api",
     minIntervalSec: 60,
     maxDailyComments: 80,
@@ -985,7 +999,7 @@ function when(value) {
   const sameDay = d.toDateString() === (/* @__PURE__ */ new Date()).toDateString();
   return sameDay ? `${p(d.getHours())}:${p(d.getMinutes())}` : `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
-var statusLabel = (s) => s === "sent" ? "\u5DF2\u53D7\u7406" : s === "unknown" ? "\u5F85\u6838\u5B9E" : s === "sending" ? "\u63D0\u4EA4\u4E2D" : "\u672A\u53D1\u51FA";
+var statusLabel = (s) => s === "queued" ? "\u5F85\u6279\u51C6" : s === "sent" ? "\u5DF2\u53D7\u7406" : s === "unknown" ? "\u5F85\u6838\u5B9E" : s === "sending" ? "\u63D0\u4EA4\u4E2D" : "\u672A\u53D1\u51FA";
 var visLabel = (v) => v === "public" ? "\u8BBF\u5BA2\u53EF\u89C1" : v === "self-only" ? "\u4EC5\u81EA\u5DF1\u53EF\u89C1" : "\u5F85\u6838\u9A8C";
 function tag(text, kind) {
   const t = el("span", text, "bw-tag");
@@ -1249,6 +1263,7 @@ function mountDesk(ctx) {
   let filter = "sent";
   const filterButtons = {};
   for (const [key, label] of [
+    ["queued", "\u5F85\u6279\u51C6"],
     ["pending", "\u5F85\u56DE\u5E94"],
     ["sent", "\u5DF2\u53D1\u51FA"],
     ["all", "\u5168\u90E8"]
@@ -1290,6 +1305,7 @@ function mountDesk(ctx) {
   const roam = el("div", null, "bw-roam");
   root.append(roam);
   const expanded = new Set(ctx.memo.get("expanded", []) ?? []);
+  const draftEdits = /* @__PURE__ */ new Map();
   function say(text, bad = false) {
     banner.textContent = text;
     banner.dataset.tone = bad ? "bad" : "ok";
@@ -1312,7 +1328,14 @@ function mountDesk(ctx) {
     const tags = el("div", null, "bw-tags");
     tags.append(tag(e.label));
     if (e.direction === "outgoing") {
-      if (e.status) tags.append(tag(statusLabel(e.status), e.status === "rejected" ? "bad" : e.status === "sent" ? "good" : void 0));
+      if (e.status) {
+        tags.append(
+          tag(
+            statusLabel(e.status),
+            e.status === "rejected" ? "bad" : e.status === "sent" ? "good" : e.status === "queued" ? "queued" : void 0
+          )
+        );
+      }
       if (e.visibility) tags.append(tag(visLabel(e.visibility), e.visibility === "public" ? "good" : void 0));
     } else if (e.pending) {
       tags.append(tag("\u5F85\u56DE\u5E94", "pending"));
@@ -1328,8 +1351,58 @@ function mountDesk(ctx) {
       quote.append(el("div", short(e.quote.text, 300)));
       wrap.append(quote);
     }
-    wrap.append(el("div", short(e.text || "\uFF08\u7A7A\uFF09", 900), "bw-body"));
     const actions = el("div", null, "bw-event-actions");
+    if (e.direction === "outgoing" && e.status === "queued") {
+      if (e.mention) {
+        wrap.append(
+          el("div", `\u53D1\u9001\u65F6\u4F1A\u81EA\u52A8 @ ${e.mention.name}\uFF08UID ${e.mention.id}\uFF09\uFF0C\u6B63\u6587\u91CC\u4E0D\u7528\u624B\u5199 @`, "bw-draft-mention")
+        );
+      }
+      const editor = el("textarea", null, "bw-draft-edit");
+      editor.maxLength = 1e3;
+      editor.rows = 3;
+      editor.value = draftEdits.has(e.id) ? draftEdits.get(e.id) : e.text || "";
+      editor.addEventListener("input", () => {
+        draftEdits.set(e.id, editor.value);
+      });
+      wrap.append(editor);
+      const approveBtn = el("button", "\u6279\u51C6\u5E76\u53D1\u9001", "bw-btn-approve");
+      const rejectBtn = el("button", "\u9A73\u56DE");
+      approveBtn.addEventListener("click", () => {
+        const nextText = editor.value.trim();
+        if (!nextText) {
+          say("\u8349\u7A3F\u6B63\u6587\u4E0D\u80FD\u4E3A\u7A7A\u3002", true);
+          return;
+        }
+        approveBtn.disabled = true;
+        rejectBtn.disabled = true;
+        approveBtn.textContent = "\u53D1\u9001\u4E2D\u2026";
+        void act(async () => {
+          const res = await ctx.invoke("approve-draft", [e.id, nextText]);
+          if (res?.ok !== false) draftEdits.delete(e.id);
+          return res;
+        }, "\u5DF2\u6279\u51C6\u5E76\u53D1\u9001\u5230 B \u7AD9\u3002").finally(() => {
+          approveBtn.disabled = false;
+          rejectBtn.disabled = false;
+          approveBtn.textContent = "\u6279\u51C6\u5E76\u53D1\u9001";
+        });
+      });
+      rejectBtn.addEventListener("click", () => {
+        approveBtn.disabled = true;
+        rejectBtn.disabled = true;
+        void act(async () => {
+          const res = await ctx.invoke("reject-draft", [e.id, "\u4E3B\u4EBA\u5728\u9762\u677F\u9A73\u56DE"]);
+          draftEdits.delete(e.id);
+          return res;
+        }, "\u5DF2\u9A73\u56DE\u8BE5\u8349\u7A3F\uFF0C\u4E0D\u4F1A\u53D1\u9001\u3002");
+      });
+      actions.append(approveBtn, rejectBtn);
+    } else {
+      wrap.append(el("div", short(e.text || "\uFF08\u7A7A\uFF09", 900), "bw-body"));
+      if (e.direction === "outgoing" && e.status === "rejected" && e.detail) {
+        wrap.append(el("div", `\u8BF4\u660E\uFF1A${short(e.detail, 200)}`, "bw-draft-mention"));
+      }
+    }
     if (e.href) {
       const go = el("a", "\u5B9A\u4F4D\u5230\u8FD9\u6761\u8BC4\u8BBA");
       go.href = e.href;
@@ -1366,18 +1439,20 @@ function mountDesk(ctx) {
   }
   function cardNode(card) {
     const wrap = el("details", void 0, "bw-card");
-    if (expanded.has(card.oid)) wrap.open = true;
+    if (expanded.has(card.oid) || filter === "queued" && card.counts.queued > 0) wrap.open = true;
     const sum = el("summary");
     const main = el("div", null, "bw-card-main");
     main.append(el("h4", card.title || `\u4F5C\u54C1 ${card.oid}`));
     const tags = el("div", null, "bw-tags");
+    if (card.counts.queued) tags.append(tag(`\u5F85\u6279\u51C6 ${card.counts.queued}`, "queued"));
     if (card.counts.pending) tags.append(tag(`\u5F85\u56DE\u5E94 ${card.counts.pending}`, "pending"));
     if (card.counts.reply) tags.append(tag(`\u6536\u5230 ${card.counts.reply}`, "reply"));
     if (card.counts.sent) tags.append(tag(`\u5DF2\u53D1\u51FA ${card.counts.sent}`, "sent"));
     main.append(tags);
     const side = el("div", null, "bw-card-side");
     side.append(el("time", when(card.lastAt)));
-    if (card.counts.pending) side.append(el("span", "\u70B9\u5F00\u770B\u8FD9\u4E00\u697C", "bw-open-label"));
+    if (card.counts.queued) side.append(el("span", "\u70B9\u5F00\u5BA1\u6279\u8349\u7A3F", "bw-open-label"));
+    else if (card.counts.pending) side.append(el("span", "\u70B9\u5F00\u770B\u8FD9\u4E00\u697C", "bw-open-label"));
     sum.append(main, side);
     wrap.append(sum);
     const body = el("div", null, "bw-threads");
@@ -1417,7 +1492,12 @@ function mountDesk(ctx) {
   }
   function renderOverview(snap) {
     overview.textContent = "";
+    const queuedCount = snap.usage.queued ?? 0;
+    if (filterButtons.queued) {
+      filterButtons.queued.textContent = queuedCount > 0 ? `\u5F85\u6279\u51C6 (${queuedCount})` : "\u5F85\u6279\u51C6";
+    }
     const items = [
+      ...snap.usage.requireApproval || queuedCount > 0 ? [["\u5F85\u6279\u51C6", String(queuedCount), queuedCount > 0]] : [],
       ["\u5F85\u56DE\u5E94", String(snap.usage.pending), snap.usage.pending > 0],
       ["\u4ECA\u65E5\u56DE\u590D", `${snap.usage.repliesToday}/${snap.usage.repliesLimit}`, false],
       ["\u4ECA\u65E5\u4E3B\u52A8", `${snap.usage.proactiveToday}/${snap.usage.proactiveLimit}`, false],
@@ -1514,7 +1594,7 @@ function mountDesk(ctx) {
       list.append(
         el(
           "div",
-          filter === "pending" ? "\u6CA1\u6709\u5F85\u56DE\u5E94\u7684\u6D88\u606F\u3002\u6709\u4EBA\u56DE\u590D\u4F60\u3001@ \u4F60\uFF0C\u6216\u7279\u522B\u5173\u6CE8\u53D1\u4E86\u65B0\u4F5C\u54C1\uFF0C\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002" : search.value ? `\u6CA1\u6709\u5339\u914D\u300C${search.value}\u300D\u7684\u8BB0\u5F55\u3002` : "\u8FD8\u6CA1\u6709\u4EFB\u4F55\u4E92\u52A8\u8BB0\u5F55\u3002",
+          filter === "queued" ? "\u6CA1\u6709\u5F85\u6279\u51C6\u7684\u8BC4\u8BBA\u8349\u7A3F\u3002\u5F00\u542F\u300C\u53D1\u8BC4\u8BBA\u524D\u5148\u7ECF\u6211\u6279\u51C6\uFF08\u8349\u7A3F\u95E8\uFF09\u300D\u540E\uFF0C\u684C\u5BA0\u62DF\u597D\u7684\u8BC4\u8BBA\u4F1A\u5148\u51FA\u73B0\u5728\u8FD9\u91CC\u7B49\u4F60\u786E\u8BA4\u3002" : filter === "pending" ? "\u6CA1\u6709\u5F85\u56DE\u5E94\u7684\u6D88\u606F\u3002\u6709\u4EBA\u56DE\u590D\u4F60\u3001@ \u4F60\uFF0C\u6216\u7279\u522B\u5173\u6CE8\u53D1\u4E86\u65B0\u4F5C\u54C1\uFF0C\u4F1A\u51FA\u73B0\u5728\u8FD9\u91CC\u3002" : search.value ? `\u6CA1\u6709\u5339\u914D\u300C${search.value}\u300D\u7684\u8BB0\u5F55\u3002` : "\u8FD8\u6CA1\u6709\u4EFB\u4F55\u4E92\u52A8\u8BB0\u5F55\u3002",
           "bw-empty"
         )
       );
@@ -1525,7 +1605,10 @@ function mountDesk(ctx) {
     renderRoam(snap);
   }
   void load();
-  ctx.interval(() => void load(), 15e3);
+  ctx.interval(() => {
+    if (document.activeElement instanceof HTMLTextAreaElement && root.contains(document.activeElement)) return;
+    void load();
+  }, 15e3);
   ctx.interval(() => {
     if (loginBox.hasCookie() && !loginBox.lastVerified) void loginBox.check(true);
   }, 6e4);

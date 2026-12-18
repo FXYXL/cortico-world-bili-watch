@@ -586,9 +586,9 @@ export class SocialStore {
     const records = this.state.outbox
       .filter(
         (r, i) =>
-          (!['unknown', 'sending'].includes(r.status) &&
+          (!['unknown', 'sending', 'queued'].includes(r.status) &&
             now - Date.parse(r.createdAt) > Math.max(2, cfg.historyDays) * 86400000) ||
-          (!['unknown', 'sending'].includes(r.status) &&
+          (!['unknown', 'sending', 'queued'].includes(r.status) &&
             i < count - cfg.maxRecentSends &&
             now - Date.parse(r.createdAt) > 2 * 86400000),
       )
@@ -626,7 +626,7 @@ export class SocialStore {
     Object.assign(r, patch);
     this.save();
   }
-  reserve(input: Omit<SendRecord, 'status' | 'createdAt'>) {
+  reserve(input: Omit<SendRecord, 'status' | 'createdAt'>, status: SendRecord['status'] = 'sending') {
     if (this.getSend(input.id)) throw new Error('该发送操作已存在，请读取原回执。');
     /**
      * 硬上限：outbox 只增不减会让 state.json 越来越大，写盘也会变慢
@@ -639,14 +639,17 @@ export class SocialStore {
     this.state.outbox.push({
       ...structuredClone({ platform: 'bilibili', ...input }),
       createdAt: new Date().toISOString(),
-      status: 'sending',
+      status,
     });
     this.save();
   }
   updateSend(
     id: string,
     patch: Partial<
-      Pick<SendRecord, 'status' | 'receiptId' | 'detail' | 'platformState' | 'visibility'>
+      Pick<
+        SendRecord,
+        'status' | 'receiptId' | 'detail' | 'platformState' | 'visibility' | 'text' | 'revised' | 'createdAt' | 'transport'
+      >
     >,
   ) {
     const r = this.state.outbox.find((x) => x.id === id);

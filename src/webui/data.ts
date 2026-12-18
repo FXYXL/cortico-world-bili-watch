@@ -29,7 +29,7 @@ import type { RoamSession } from '../social/roaming.ts';
 import type { SocialStore } from '../social/store.ts';
 import type { Watchlist, WatchlistItem } from '../social/watchlist.ts';
 
-export type TimelineFilter = 'all' | 'pending' | 'sent';
+export type TimelineFilter = 'all' | 'pending' | 'queued' | 'sent';
 
 export interface TimelineEvent {
   /** `incoming` 别人说的；`outgoing` 我说的。 */
@@ -47,6 +47,10 @@ export interface TimelineEvent {
   /** 发送记录的状态；`incoming` 没有这个字段。 */
   status?: SendRecord['status'];
   visibility?: string;
+  /** 发送失败/驳回时的说明。 */
+  detail?: string;
+  /** 这条草稿/发言会自动 @ 谁（面板审批时清晰提示）。 */
+  mention?: { id: string; name: string };
   /** 楼层的 target；引用块的去重判断要用 `parent`。 */
   target?: { oid: string; root: string; parent: string };
   url?: string;
@@ -104,7 +108,7 @@ export interface VideoCard {
   bvid?: string;
   url?: string;
   threads: TimelineThread[];
-  counts: { reply: number; sent: number; pending: number };
+  counts: { reply: number; sent: number; pending: number; queued: number };
   /** 最近一次互动的时间（毫秒），排序用。 */
   lastAt: number;
 }
@@ -116,6 +120,8 @@ export interface TimelineSnapshot {
   /** 今日 / 限额，前端显示徽章。 */
   usage: {
     pending: number;
+    queued?: number;
+    requireApproval?: boolean;
     sentToday: number;
     sentLimit: number;
     roamToday: number;
@@ -221,7 +227,7 @@ export function buildTimeline(
         ...(v && /^BV[0-9A-Za-z]{10}$/.test(String((v as any).id ?? '')) ? { bvid: String((v as any).id) } : {}),
         ...(v?.url ? { url: (v as any).url } : {}),
         threads: [],
-        counts: { reply: 0, sent: 0, pending: 0 },
+        counts: { reply: 0, sent: 0, pending: 0, queued: 0 },
         lastAt: 0,
       };
       byOid.set(oid, c);
@@ -242,6 +248,8 @@ export function buildTimeline(
     if (e.direction === 'incoming') {
       c.counts.reply += 1;
       if (e.pending) c.counts.pending += 1;
+    } else if (e.status === 'queued') {
+      c.counts.queued += 1;
     } else {
       c.counts.sent += 1;
     }
@@ -271,13 +279,22 @@ export function buildTimeline(
     const cached = target.parent !== '0' ? store.comment(target) : undefined;
     push(target.oid, threadKeyOf(target, r.receiptId, r.id), {
       direction: 'outgoing',
-      label: target.parent === '0' ? '主动评论' : r.inboxId ? '通知回复' : '主动接楼',
+      label:
+        r.kind === 'recommend'
+          ? '推荐给主人'
+          : target.parent === '0'
+            ? '主动评论'
+            : r.inboxId
+              ? '通知回复'
+              : '主动接楼',
       id: r.id,
       at: Date.parse(r.createdAt) || 0,
       author: '我',
       text: r.text,
       status: r.status,
       ...(r.visibility ? { visibility: r.visibility.status } : {}),
+      ...(r.detail ? { detail: r.detail } : {}),
+      ...(r.mention ? { mention: r.mention } : {}),
       target: { oid: target.oid, root: target.root, parent: target.parent },
       href: commentUrl(target, r.receiptId),
       ...(cached
@@ -309,6 +326,7 @@ export function buildTimeline(
   // 筛选
   let shown = cards;
   if (filter === 'pending') shown = cards.filter((c) => c.counts.pending > 0);
+  else if (filter === 'queued') shown = cards.filter((c) => c.counts.queued > 0);
   else if (filter === 'sent') shown = cards.filter((c) => c.counts.sent > 0);
 
   // 搜索：标题、作者、正文、原话都能命中
