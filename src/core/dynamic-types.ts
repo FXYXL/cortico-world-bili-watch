@@ -1,3 +1,4 @@
+import { dayKeyInTimezone } from './date-key.ts';
 import { randomUUID } from 'node:crypto';
 import type { FocusMention } from './platform.ts';
 import { SocialStore } from '../social/store.ts';
@@ -27,16 +28,7 @@ export interface DynamicPostSettings {
 export function dynamicDayKey(date: string | number | Date, timezone = 'UTC'): string {
   const d = date instanceof Date ? date : new Date(date);
   if (!Number.isFinite(d.getTime())) return '';
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(d);
-  } catch {
-    return d.toISOString().slice(0, 10);
-  }
+  return dayKeyInTimezone(d, timezone);
 }
 
 /** 统计指定时区当天已尝试且未被明确拒绝的动态条数（供状态查询、面板与限额共用）。 */
@@ -123,8 +115,7 @@ export class DynamicPublishing {
     const records = this.store.dynamicPosts(accountId).filter((x) => x.attemptedAt);
     if (records.some((x) => x.status === 'unknown' || x.status === 'sending'))
       throw Error('有动态发送结果待核实，暂停新发布；不能换文字补发。');
-    const day = (date: string) =>
-      new Intl.DateTimeFormat('en-CA', { timeZone: this.timezone }).format(new Date(date));
+    const day = (date: string) => dayKeyInTimezone(date, this.timezone);
     if (
       records.filter(
         (x) =>

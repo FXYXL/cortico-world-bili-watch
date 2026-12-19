@@ -498,6 +498,14 @@ export class SocialStore {
   outbox() {
     return structuredClone(this.state.outbox);
   }
+  /** 仅统计待批准草稿数量，零克隆、零 SQLite，供 500ms 面板轮询使用。 */
+  queuedCount(): number {
+    let n = 0;
+    for (const r of this.state.outbox) {
+      if (r.status === 'queued') n += 1;
+    }
+    return n;
+  }
   getInbox(id: string) {
     return structuredClone(this.state.inbox.find((x) => x.id === id));
   }

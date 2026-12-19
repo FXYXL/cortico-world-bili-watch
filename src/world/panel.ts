@@ -283,6 +283,10 @@ export async function panelInvoke(
   method: string,
   args: unknown[],
 ): Promise<unknown> {
+  // 配置保存无需前置计算全量面板统计，直接校验落盘并返回
+  if (method === 'save') {
+    return saveConfig(world, args[0]);
+  }
   const cfg = world.cfg();
   const roaming = world.roaming.status();
   const acc = world.service.currentAccount;
@@ -641,7 +645,8 @@ export function buildWebUi(world: BiliWatchWorld, language: Language = 'zh'): Wo
   const usage = readUsage(dirs.state);
   const roaming = world.roaming.status();
   const pending = world.service.pendingReplies().length;
-  const queued = world.service.status().queuedDrafts;
+  // buildWebUi 会被宿主状态灯每 500ms 轮询一次，这里只做零克隆计数，绝不调重型 service.status()
+  const queued = world.store.queuedCount();
   const verified = Boolean(world.service.currentAccount);
 
   return {

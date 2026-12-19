@@ -40,6 +40,7 @@ import { judgeParticipation } from './judgment.ts';
 import { assessPublicInput, PublicReplySkipped } from './safety.ts';
 import { roamingConfig } from './roaming.ts';
 import { parseFocusAccount } from './focus.ts';
+import { dayKeyInTimezone } from '../core/date-key.ts';
 import type { SocialStore } from './store.ts';
 
 /** 一次发送请求。 */
@@ -75,16 +76,7 @@ export interface PublishResult extends Partial<SendRecord> {
 
 /** 一天的日期（部署时区）。**额度按天算，所以这个必须准。** */
 function dayKey(timezone: string, iso: string): string {
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(iso));
-  } catch {
-    return String(iso).slice(0, 10);
-  }
+  return dayKeyInTimezone(iso, timezone);
 }
 
 export interface ServiceDeps {
@@ -1395,10 +1387,28 @@ export class BiliService {
     const acc = this.account;
     const today = this.day();
     const outbox = this.d.store.outbox();
-    const sentToday = outbox.filter(
-      (r) => r.status !== 'rejected' && r.status !== 'queued' && this.day(r.createdAt) === today,
-    ).length;
-    const queuedDrafts = outbox.filter((r) => r.status === 'queued').length;
+    let sentToday = 0;
+    let queuedDrafts = 0;
+    let unknownSends = 0;
+    let repliesToday = 0;
+    let proactiveToday = 0;
+    let focusToday = 0;
+    let recommendToday = 0;
+    for (const r of outbox) {
+      if (r.status === 'queued') queuedDrafts += 1;
+      if (r.status === 'unknown') unknownSends += 1;
+      if (r.status === 'rejected') continue;
+      const isToday = this.day(r.createdAt) === today;
+      if (!isToday) continue;
+      if (r.status !== 'queued') sentToday += 1;
+      if (acc && r.accountId === acc.id) {
+        if (r.kind === 'reply') repliesToday += 1;
+        else if (r.kind === 'proactive') proactiveToday += 1;
+        else if (r.kind === 'focus') focusToday += 1;
+        else if (r.kind === 'recommend') recommendToday += 1;
+      }
+    }
+    const pendingCount = this.pendingReplies().length;
     return {
       enabled: cfg.enabled,
       loggedIn: Boolean(this.d.secret(cfg.cookieSecret)),
@@ -1408,23 +1418,23 @@ export class BiliService {
         enabled: cfg.posting.enabled,
         requireApproval: Boolean(cfg.posting.requireApproval),
         transport: cfg.posting.transport,
-        replyPriority: this.pendingReplies().length,
+        replyPriority: pendingCount,
       },
-      pendingReplies: this.pendingReplies().length,
+      pendingReplies: pendingCount,
       queuedDrafts,
-      unknownSends: outbox.filter((r) => r.status === 'unknown').length,
+      unknownSends,
       sentToday,
       lastPollAt: this.lastPollAt,
       lastError: this.lastError,
       // 三本账分别报，不要合成一个数
       quota: acc
         ? {
-            repliesToday: this.usedToday('reply', acc.id),
+            repliesToday,
             repliesLimit: cfg.posting.maxDailyReplies,
-            proactiveToday: this.usedToday('proactive', acc.id),
+            proactiveToday,
             proactiveLimit: cfg.posting.maxDailyComments,
-            focusToday: this.usedToday('focus', acc.id),
-            recommendToday: this.usedToday('recommend', acc.id),
+            focusToday,
+            recommendToday,
             recommendLimit: Math.max(0, Number(cfg.recommend?.maxDaily) || 0),
             perPersonLimit: MAX_REPLIES_PER_PERSON,
           }

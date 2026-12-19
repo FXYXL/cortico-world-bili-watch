@@ -32,6 +32,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { BiliWatchConfig } from '../config.ts';
+import { dayKeyInTimezone } from '../core/date-key.ts';
 import type { SocialStore } from './store.ts';
 
 export interface RoamVideo {
@@ -98,16 +99,7 @@ export class Roaming {
   ) {}
 
   private day(time: string): string {
-    try {
-      return new Intl.DateTimeFormat('en-CA', {
-        timeZone: this.timezone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(new Date(time));
-    } catch {
-      return String(time).slice(0, 10);
-    }
+    return dayKeyInTimezone(time, this.timezone);
   }
 
   private policy(): RoamLimits {

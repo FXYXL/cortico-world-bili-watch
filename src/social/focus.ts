@@ -29,6 +29,7 @@ import { randomUUID } from 'node:crypto';
 import type { BiliWatchConfig } from '../config.ts';
 import type { CommentTarget, InboxItem, PublicComment, PublicVideo } from '../core/types.ts';
 import { assessPublicInput } from './safety.ts';
+import { dayKeyInTimezone } from '../core/date-key.ts';
 import type { SocialStore } from './store.ts';
 
 export interface Contact {
@@ -132,16 +133,7 @@ export class OwnerFocus {
   }
 
   private day(iso: string): string {
-    try {
-      return new Intl.DateTimeFormat('en-CA', {
-        timeZone: this.timezone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(new Date(iso));
-    } catch {
-      return iso.slice(0, 10);
-    }
+    return dayKeyInTimezone(iso, this.timezone);
   }
 
   /** 当前账号对应的绑定。**按配置原文缓存**，所以配置一改就会重新解析。 */

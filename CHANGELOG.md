@@ -3,6 +3,15 @@
 桌宠的市场按本文件的 `## <版本号>` 分段显示更新说明，
 标题里的版本号必须和 `package.json` 的 `version` 一致。
 
+## 0.5.5
+
+**紧急修复 `0.5.4` 打开设置窗口或保存配置时主进程物理内存（RSS）飙升并导致卡死的问题。**
+
+- **消除 500ms 状态灯轮询引发的 C++ ICU 堆外内存暴涨**：`buildWebUi()` 在打开设置页期间会被宿主每 500ms 调用一次；`0.5.4` 在其中调用的 `world.service.status()` 会重复遍历 `outbox` 并每次 `new Intl.DateTimeFormat(...)`，导致大量 C++ 堆外时区格式化对象绕过 V8 GC 快速堆积。现改为新增 `src/core/date-key.ts` 按时区缓存复用 `Intl.DateTimeFormat`，且 `buildWebUi()` 改为调用零克隆、零 SQLite 的 `store.queuedCount()`。
+- **优化配置保存与状态查询热路径**：`panelInvoke('save')` 前置短路直接落盘返回，不再做无关的全量面板统计；`BiliService.status()` 改为单次遍历 `outbox` 完成今日各账本与草稿统计（压测显示 10 秒轮询的 RSS 增量由 `+320.5 MB` 降至 `+0.0 MB`，耗时由 `1334 ms` 降至 `0.4 ms`）。
+
+验证：`pnpm test` 78/78；`node scripts/check-syntax.mjs` 108 文件通过；实机设置窗口轮询与保存压测稳定。
+
 ## 0.5.4
 
 **新增「评论草稿门（人工审批后再发）」与可选的审批结果提醒桌宠开关（零新增工具、零额外常驻 Token）。**

@@ -1,3 +1,4 @@
+import { dayKeyInTimezone, hourInTimezone } from './date-key.ts';
 import { randomUUID } from 'node:crypto';
 import type { SocialStore } from '../social/store.ts';
 export interface DynamicOffer {
@@ -22,7 +23,7 @@ export class DynamicAutonomy {
     private clock = () => Date.now(),
   ) {}
   private day(date: string) {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: this.timezone }).format(new Date(date));
+    return dayKeyInTimezone(date, this.timezone);
   }
   private counts(accountId: string) {
     const today = this.day(new Date(this.clock()).toISOString());
@@ -38,13 +39,7 @@ export class DynamicAutonomy {
   offer(accountId: string): DynamicOffer | undefined {
     const cfg = this.settings();
     if (!cfg.enabled) return;
-    const hour = Number(
-      new Intl.DateTimeFormat('en-US', {
-        timeZone: this.timezone,
-        hour: '2-digit',
-        hourCycle: 'h23',
-      }).format(new Date(this.clock())),
-    );
+    const hour = hourInTimezone(new Date(this.clock()), this.timezone);
     const inWindow =
       cfg.startHour === cfg.endHour ||
       (cfg.startHour < cfg.endHour

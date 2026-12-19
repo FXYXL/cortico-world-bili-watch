@@ -12,6 +12,7 @@ import {
   realpathSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { dayKeyInTimezone } from '../core/date-key.ts';
 import { RESOURCE_DEFAULTS, type ResourceConfig } from './resource-policy.ts';
 export { RESOURCE_DEFAULTS, type ResourceConfig } from './resource-policy.ts';
 export type SampleFrame = { atSec: number; bytes: Uint8Array };
@@ -70,12 +71,7 @@ export class MediaResources {
     return { ...RESOURCE_DEFAULTS, ...this.settings() };
   }
   private day() {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: this.timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date());
+    return dayKeyInTimezone(new Date(), this.timezone);
   }
   private serial<T>(fn: () => Promise<T>) {
     const p = this.tail.then(fn, fn);

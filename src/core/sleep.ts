@@ -10,6 +10,7 @@
  * 这样私信要不要通这类策略不会渗进时间判断里。
  */
 import type { BiliWatchConfig } from '../config.ts';
+import { minutesInTimezone } from './date-key.ts';
 
 /** 把 "HH:MM" 拆成当天第几分钟；非法返回 undefined。 */
 export function parseClock(value: unknown): number | undefined {
@@ -34,22 +35,7 @@ export function fmtClock(minutes: number): string {
  * 这个插件一直是按配置里的 timezone 算天的（配额、每日上限都靠它）。
  */
 export function minutesOfDay(at: Date, timeZone: string): number | undefined {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).formatToParts(at);
-    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-    // 某些 ICU 版本午夜给的是 "24"，取模兜一下
-    const h = Number(get('hour')) % 24;
-    const m = Number(get('minute'));
-    if (!Number.isFinite(h) || !Number.isFinite(m)) return undefined;
-    return h * 60 + m;
-  } catch {
-    return undefined;
-  }
+  return minutesInTimezone(at, timeZone);
 }
 
 export interface SleepState {

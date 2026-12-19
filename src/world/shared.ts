@@ -5,6 +5,7 @@
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isBiliInput, videoOid } from '../core/client.ts';
+import { dayKeyInTimezone } from '../core/date-key.ts';
 import { BiliError, type CommentTarget } from '../core/types.ts';
 
 /**
@@ -125,16 +126,7 @@ export interface Usage {
 }
 
 export function todayKey(timezone: string): string {
-  try {
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: timezone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date());
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
+  return dayKeyInTimezone(new Date(), timezone);
 }
 
 export function usageFile(stateDir: string): string {
